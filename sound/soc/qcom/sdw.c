@@ -39,7 +39,6 @@ static bool qcom_snd_is_sdw_dai(int id)
 	/* DSP Bypass usecase, cpu dai index overlaps with DSP dai ids,
 	 * DO NOT MERGE into top switch case */
 	switch (id) {
-	case LPASS_CDC_DMA_TX3:
 	case LPASS_CDC_DMA_RX0:
 		return true;
 	default:
