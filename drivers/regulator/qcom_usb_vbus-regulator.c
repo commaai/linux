@@ -19,6 +19,16 @@
 #define OTG_CURRENT_LIMIT_MASK		GENMASK(2, 0)
 #define OTG_CFG				0x53
 #define OTG_EN_SRC_CFG			BIT(1)
+#define OTG_ENG_OTG_CFG			0xc0
+#define ENG_BUCKBOOST_HALT1_8_MODE	BIT(0)
+#define SEC_ACCESS			0xd0
+#define SEC_ACCESS_UNLOCK		0xa5
+#define USBIN_CMD_IL			0x240
+#define USBIN_SUSPEND			BIT(0)
+#define DC_ENG_SSUPPLY_CFG2		0x3c1
+#define OTG_SS_MASK			GENMASK(2, 0)
+#define OTG_SS_SLOW			0x3
+#define DCIN_SEC_ACCESS			0x3d0
 
 #define PM4125_VBOOST_EN		0x50
 #define PM4125_VBOOST_SEL		0x52
@@ -45,6 +55,10 @@ static const unsigned int curr_table[] = {
 	500000, 1000000, 1500000, 2000000, 2500000, 3000000,
 };
 
+static const unsigned int pmi8998_curr_table[] = {
+	250000, 500000, 750000, 1000000, 1250000, 1500000, 1750000, 2000000,
+};
+
 static const unsigned int pm4125_vboost_table[] = {
 	4250000, 4500000, 4750000, 5000000,
 };
@@ -66,6 +80,86 @@ static const struct qcom_usb_vbus_reg_data pm8150b_data = {
 	.curr_table = curr_table,
 	.n_current_limits = ARRAY_SIZE(curr_table),
 	.ops = &qcom_usb_vbus_reg_ops,
+};
+
+/*
+ * PMI8998 halts the buck-boost "1 in 8" mode while sourcing VBUS, and
+ * resumes it once VBUS is off. The register is protected by SEC_ACCESS.
+ */
+static int pmi8998_vbus_set_halt1_8(struct regulator_dev *rdev, bool halt)
+{
+	unsigned int base = rdev->desc->enable_reg - CMD_OTG;
+	int ret;
+
+	ret = regmap_write(rdev->regmap, base + SEC_ACCESS, SEC_ACCESS_UNLOCK);
+	if (ret)
+		return ret;
+
+	return regmap_update_bits(rdev->regmap, base + OTG_ENG_OTG_CFG,
+				  ENG_BUCKBOOST_HALT1_8_MODE,
+				  halt ? ENG_BUCKBOOST_HALT1_8_MODE : 0);
+}
+
+/*
+ * There's no charger driver, as comma's devices have no battery. Don't take
+ * power from USB: it can't run the device alone, and while sourcing VBUS it
+ * would come from the boost itself. Start the boost slowly, like downstream.
+ */
+static int pmi8998_vbus_init(struct regmap *regmap, u32 base)
+{
+	int ret;
+
+	ret = regmap_set_bits(regmap, base + USBIN_CMD_IL, USBIN_SUSPEND);
+	if (ret)
+		return ret;
+
+	ret = regmap_write(regmap, base + DCIN_SEC_ACCESS, SEC_ACCESS_UNLOCK);
+	if (ret)
+		return ret;
+
+	return regmap_update_bits(regmap, base + DC_ENG_SSUPPLY_CFG2,
+				  OTG_SS_MASK, OTG_SS_SLOW);
+}
+
+static int pmi8998_vbus_enable(struct regulator_dev *rdev)
+{
+	int ret;
+
+	ret = pmi8998_vbus_set_halt1_8(rdev, true);
+	if (ret)
+		return ret;
+
+	return regulator_enable_regmap(rdev);
+}
+
+static int pmi8998_vbus_disable(struct regulator_dev *rdev)
+{
+	int ret;
+
+	ret = regulator_disable_regmap(rdev);
+	if (ret)
+		return ret;
+
+	return pmi8998_vbus_set_halt1_8(rdev, false);
+}
+
+static const struct regulator_ops qcom_usb_vbus_pmi8998_reg_ops = {
+	.enable = pmi8998_vbus_enable,
+	.disable = pmi8998_vbus_disable,
+	.is_enabled = regulator_is_enabled_regmap,
+	.get_current_limit = regulator_get_current_limit_regmap,
+	.set_current_limit = regulator_set_current_limit_regmap,
+};
+
+static const struct qcom_usb_vbus_reg_data pmi8998_data = {
+	.cmd_otg = CMD_OTG,
+	.otg_cfg = OTG_CFG,
+	.otg_en_src_cfg = OTG_EN_SRC_CFG,
+	.csel_reg = OTG_CURRENT_LIMIT_CFG,
+	.csel_mask = OTG_CURRENT_LIMIT_MASK,
+	.curr_table = pmi8998_curr_table,
+	.n_current_limits = ARRAY_SIZE(pmi8998_curr_table),
+	.ops = &qcom_usb_vbus_pmi8998_reg_ops,
 };
 
 static const struct regulator_ops qcom_usb_vbus_pm4125_reg_ops = {
@@ -114,6 +208,12 @@ static int qcom_usb_vbus_regulator_probe(struct platform_device *pdev)
 	if (!regmap) {
 		dev_err(dev, "Failed to get regmap\n");
 		return -ENOENT;
+	}
+
+	if (data == &pmi8998_data) {
+		ret = pmi8998_vbus_init(regmap, base);
+		if (ret)
+			return ret;
 	}
 
 	rdesc = devm_kzalloc(dev, sizeof(*rdesc), GFP_KERNEL);
@@ -166,6 +266,7 @@ static int qcom_usb_vbus_regulator_probe(struct platform_device *pdev)
 static const struct of_device_id qcom_usb_vbus_regulator_match[] = {
 	{ .compatible = "qcom,pm8150b-vbus-reg", .data = &pm8150b_data },
 	{ .compatible = "qcom,pm4125-vbus-reg",  .data = &pm4125_data },
+	{ .compatible = "qcom,pmi8998-vbus-reg", .data = &pmi8998_data },
 	{ }
 };
 MODULE_DEVICE_TABLE(of, qcom_usb_vbus_regulator_match);
