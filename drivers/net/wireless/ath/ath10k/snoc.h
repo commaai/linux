@@ -85,6 +85,8 @@ struct ath10k_snoc {
 	struct ath10k_qmi *qmi;
 	struct notifier_block nb;
 	void *notifier;
+	/* Keeps the CE IRQs and mode ON out of a modem stop */
+	struct mutex modem_lock;
 	unsigned long flags;
 	bool xo_cal_supported;
 	u32 xo_cal_data;
