@@ -4,6 +4,7 @@
  */
 
 #include <dt-bindings/sound/qcom,q6afe.h>
+#include <linux/clk.h>
 #include <linux/module.h>
 #include <linux/platform_device.h>
 #include <sound/core.h>
@@ -576,6 +577,7 @@ static int sdm845_snd_platform_probe(struct platform_device *pdev)
 	struct snd_soc_card *card;
 	struct sdm845_snd_data *data;
 	struct device *dev = &pdev->dev;
+	struct clk *mclk;
 	int ret;
 
 	card = devm_kzalloc(dev, sizeof(*card), GFP_KERNEL);
@@ -586,6 +588,10 @@ static int sdm845_snd_platform_probe(struct platform_device *pdev)
 	data = devm_kzalloc(dev, sizeof(*data), GFP_KERNEL);
 	if (!data)
 		return -ENOMEM;
+
+	mclk = devm_clk_get_optional_enabled(dev, "mclk");
+	if (IS_ERR(mclk))
+		return dev_err_probe(dev, PTR_ERR(mclk), "failed to enable mclk\n");
 
 	card->driver_name = DRIVER_NAME;
 	card->dapm_widgets = sdm845_snd_widgets;
