@@ -2503,6 +2503,7 @@ static unsigned long ufs_qcom_opp_freq_to_clk_freq(struct ufs_hba *hba,
 
 static u32 ufs_qcom_freq_to_gear_speed(struct ufs_hba *hba, unsigned long freq)
 {
+	struct ufs_qcom_host *host = ufshcd_get_variant(hba);
 	u32 gear = UFS_HS_DONT_CHANGE;
 	unsigned long unipro_freq;
 
@@ -2521,6 +2522,12 @@ static u32 ufs_qcom_freq_to_gear_speed(struct ufs_hba *hba, unsigned long freq)
 		gear = UFS_HS_G3;
 		break;
 	case 150000000:
+		/*
+		 * Controllers older than v4 top out at a 150 MHz UniPro core
+		 * clock, and run HS-G3 at that rate.
+		 */
+		gear = host->hw_ver.major < 0x4 ? UFS_HS_G3 : UFS_HS_G2;
+		break;
 	case 100000000:
 		gear = UFS_HS_G2;
 		break;
