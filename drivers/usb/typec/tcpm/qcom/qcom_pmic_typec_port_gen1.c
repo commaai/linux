@@ -539,6 +539,19 @@ static void gen1_typec_port_stop(struct pmic_typec *tcpm)
 	port->tcpm_port = NULL;
 }
 
+/*
+ * Leave the port as a sink, like the downstream driver does, so that the
+ * bootloader and the next boot come up as a USB device.
+ */
+static void gen1_typec_port_shutdown(struct pmic_typec *tcpm)
+{
+	struct gen1_typec_port *port = tcpm->pmic_typec_port;
+
+	mutex_lock(&port->lock);
+	gen1_typec_set_power_role(port, UFP_EN_CMD);
+	mutex_unlock(&port->lock);
+}
+
 int qcom_pmic_typec_gen1_port_probe(struct platform_device *pdev,
 				    struct pmic_typec *tcpm,
 				    const struct pmic_typec_port_resources *res,
@@ -600,6 +613,7 @@ int qcom_pmic_typec_gen1_port_probe(struct platform_device *pdev,
 
 	tcpm->port_start = gen1_typec_port_start;
 	tcpm->port_stop = gen1_typec_port_stop;
+	tcpm->port_shutdown = gen1_typec_port_shutdown;
 
 	return 0;
 }
