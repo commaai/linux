@@ -108,6 +108,8 @@ struct s6sy761_data {
 
 	u16 devid;
 	u8 tx_channel;
+
+	u64 touch_count;
 };
 
 /*
@@ -165,6 +167,7 @@ static void s6sy761_report_release(struct s6sy761_data *sdata,
 {
 	input_mt_slot(sdata->input, tid);
 	input_mt_report_slot_state(sdata->input, MT_TOOL_FINGER, false);
+	sdata->touch_count++;
 
 	input_sync(sdata->input);
 }
@@ -282,8 +285,19 @@ static ssize_t s6sy761_sysfs_devid(struct device *dev,
 
 static DEVICE_ATTR(devid, 0444, s6sy761_sysfs_devid, NULL);
 
+static ssize_t touch_count_show(struct device *dev,
+				struct device_attribute *attr, char *buf)
+{
+	struct s6sy761_data *sdata = dev_get_drvdata(dev);
+
+	return sysfs_emit(buf, "%llu\n", sdata->touch_count);
+}
+
+static DEVICE_ATTR_RO(touch_count);
+
 static struct attribute *s6sy761_sysfs_attrs[] = {
 	&dev_attr_devid.attr,
+	&dev_attr_touch_count.attr,
 	NULL
 };
 ATTRIBUTE_GROUPS(s6sy761_sysfs);
@@ -459,6 +473,11 @@ static int s6sy761_probe(struct i2c_client *client)
 					s6sy761_irq_handler,
 					IRQF_TRIGGER_LOW | IRQF_ONESHOT,
 					"s6sy761_irq", sdata);
+	if (err)
+		return err;
+
+	/* touch_count must see taps before any listener opens the device */
+	err = i2c_smbus_write_byte(sdata->client, S6SY761_SENSE_ON);
 	if (err)
 		return err;
 
