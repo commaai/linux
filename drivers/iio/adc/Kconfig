@@ -1366,6 +1366,17 @@ config QCOM_PM8XXX_XOADC
 	  To compile this driver as a module, choose M here: the module
 	  will be called qcom-pm8xxx-xoadc.
 
+config QCOM_SPMI_FG_ADC
+	tristate "Qualcomm PMI8998 fuel-gauge ADC"
+	depends on MFD_SPMI_PMIC
+	help
+	  VBAT voltage and current measured by the PMI8998 fuel gauge on
+	  boards without a battery. The channels can be consumed by the
+	  iio-hwmon bridge.
+
+	  To compile this driver as a module, choose M here: the module will
+	  be called qcom-spmi-fg-adc.
+
 config QCOM_SPMI_RRADC
 	tristate "Qualcomm SPMI RRADC"
 	depends on MFD_SPMI_PMIC
