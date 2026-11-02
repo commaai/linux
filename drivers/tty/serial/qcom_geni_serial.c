@@ -1405,6 +1405,7 @@ static int qcom_geni_serial_port_setup(struct uart_port *uport)
 
 static int qcom_geni_serial_startup(struct uart_port *uport)
 {
+	unsigned int baud;
 	int ret;
 	struct qcom_geni_serial_port *port = to_dev_port(uport);
 	struct tty_port *tport = &uport->state->port;
@@ -1429,6 +1430,13 @@ static int qcom_geni_serial_startup(struct uart_port *uport)
 	 */
 	if (uart_console(uport))
 		tport->closing_wait = ASYNC_CLOSING_WAIT_NONE;
+
+	/* The receiver is started before set_termios(), make sure its clock runs */
+	if (!uart_console(uport) &&
+	    !(readl(uport->membase + GENI_SER_S_CLK_CFG) & SER_CLK_EN)) {
+		baud = uart_get_baud_rate(uport, &tport->tty->termios, NULL, 300, 8000000);
+		port->dev_data->set_rate(&port->se, baud);
+	}
 
 	uart_port_lock_irq(uport);
 	qcom_geni_serial_start_rx(uport);
