@@ -49,6 +49,7 @@ enum ath10k_snoc_flags {
 	ATH10K_SNOC_FLAG_REGISTERED,
 	ATH10K_SNOC_FLAG_UNREGISTERING,
 	ATH10K_SNOC_FLAG_MODEM_STOPPED,
+	ATH10K_SNOC_FLAG_FENCED,
 	ATH10K_SNOC_FLAG_RECOVERY,
 	ATH10K_SNOC_FLAG_8BIT_HOST_CAP_QUIRK,
 	ATH10K_SNOC_FLAG_SKIP_HOST_CAP_QUIRK,
@@ -85,6 +86,8 @@ struct ath10k_snoc {
 	struct ath10k_qmi *qmi;
 	struct notifier_block nb;
 	void *notifier;
+	/* Keeps the CE IRQs and mode ON out of a modem stop */
+	struct mutex modem_lock;
 	unsigned long flags;
 	bool xo_cal_supported;
 	u32 xo_cal_data;

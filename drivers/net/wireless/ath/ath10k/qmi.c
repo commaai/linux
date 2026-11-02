@@ -24,6 +24,7 @@
 
 #define ATH10K_QMI_CLIENT_ID		0x4b4e454c
 #define ATH10K_QMI_TIMEOUT		30
+#define ATH10K_QMI_WLAN_OFF_TIMEOUT	(2 * HZ)
 #define SMEM_IMAGE_VERSION_TABLE       469
 #define SMEM_IMAGE_TABLE_CNSS_INDEX     13
 #define SMEM_IMAGE_VERSION_ENTRY_SIZE	128
@@ -90,7 +91,7 @@ static int ath10k_qmi_setup_msa_permissions(struct ath10k_qmi *qmi)
 	int ret;
 	int i;
 
-	if (qmi->msa_fixed_perm)
+	if (qmi->msa_fixed_perm || qmi->msa_assigned)
 		return 0;
 
 	for (i = 0; i < qmi->nr_mem_region; i++) {
@@ -99,23 +100,13 @@ static int ath10k_qmi_setup_msa_permissions(struct ath10k_qmi *qmi)
 			goto err_unmap;
 	}
 
+	qmi->msa_assigned = true;
 	return 0;
 
 err_unmap:
 	for (i--; i >= 0; i--)
 		ath10k_qmi_unmap_msa_permission(qmi, &qmi->mem_region[i]);
 	return ret;
-}
-
-static void ath10k_qmi_remove_msa_permission(struct ath10k_qmi *qmi)
-{
-	int i;
-
-	if (qmi->msa_fixed_perm)
-		return;
-
-	for (i = 0; i < qmi->nr_mem_region; i++)
-		ath10k_qmi_unmap_msa_permission(qmi, &qmi->mem_region[i]);
 }
 
 static int ath10k_qmi_msa_mem_info_send_sync_msg(struct ath10k_qmi *qmi)
@@ -378,7 +369,8 @@ out:
 }
 
 static int
-ath10k_qmi_mode_send_sync_msg(struct ath10k *ar, enum wlfw_driver_mode_enum_v01 mode)
+ath10k_qmi_mode_send_sync_msg(struct ath10k *ar, enum wlfw_driver_mode_enum_v01 mode,
+			      unsigned long timeout)
 {
 	struct ath10k_snoc *ar_snoc = ath10k_snoc_priv(ar);
 	struct ath10k_qmi *qmi = ar_snoc->qmi;
@@ -397,19 +389,28 @@ ath10k_qmi_mode_send_sync_msg(struct ath10k *ar, enum wlfw_driver_mode_enum_v01 
 	req.hw_debug_valid = 1;
 	req.hw_debug = 0;
 
-	ret = qmi_send_request(&qmi->qmi_hdl, NULL, &txn,
-			       QMI_WLFW_WLAN_MODE_REQ_V01,
-			       WLFW_WLAN_MODE_REQ_MSG_V01_MAX_MSG_LEN,
-			       wlfw_wlan_mode_req_msg_v01_ei, &req);
+	/* Once a modem stop has begun, its mode OFF must stay the last request */
+	mutex_lock(&ar_snoc->modem_lock);
+	if (mode != QMI_WLFW_OFF_V01 &&
+	    test_bit(ATH10K_SNOC_FLAG_MODEM_STOPPED, &ar_snoc->flags))
+		ret = -ESHUTDOWN;
+	else
+		ret = qmi_send_request(&qmi->qmi_hdl, NULL, &txn,
+				       QMI_WLFW_WLAN_MODE_REQ_V01,
+				       WLFW_WLAN_MODE_REQ_MSG_V01_MAX_MSG_LEN,
+				       wlfw_wlan_mode_req_msg_v01_ei, &req);
+	mutex_unlock(&ar_snoc->modem_lock);
 	if (ret < 0) {
 		qmi_txn_cancel(&txn);
 		ath10k_err(ar, "failed to send wlan mode %d request: %d\n", mode, ret);
 		goto out;
 	}
 
-	ret = qmi_txn_wait(&txn, ATH10K_QMI_TIMEOUT * HZ);
-	if (ret < 0)
+	ret = qmi_txn_wait(&txn, timeout);
+	if (ret < 0) {
+		ath10k_warn(ar, "no response to wlan mode %d request: %d\n", mode, ret);
 		goto out;
+	}
 
 	if (resp.resp.result != QMI_RESULT_SUCCESS_V01) {
 		ath10k_err(ar, "more request rejected: %d\n", resp.resp.error);
@@ -528,7 +529,7 @@ int ath10k_qmi_wlan_enable(struct ath10k *ar,
 		return ret;
 	}
 
-	ret = ath10k_qmi_mode_send_sync_msg(ar, mode);
+	ret = ath10k_qmi_mode_send_sync_msg(ar, mode, ATH10K_QMI_TIMEOUT * HZ);
 	if (ret) {
 		ath10k_err(ar, "failed to send qmi mode: %d\n", ret);
 		return ret;
@@ -539,7 +540,13 @@ int ath10k_qmi_wlan_enable(struct ath10k *ar,
 
 int ath10k_qmi_wlan_disable(struct ath10k *ar)
 {
-	return ath10k_qmi_mode_send_sync_msg(ar, QMI_WLFW_OFF_V01);
+	/*
+	 * The firmware answers in milliseconds when it can. Don't hold up a
+	 * modem shutdown or an interface down for 30 s when it can't, for
+	 * example because it is still starting or already going down.
+	 */
+	return ath10k_qmi_mode_send_sync_msg(ar, QMI_WLFW_OFF_V01,
+					     ATH10K_QMI_WLAN_OFF_TIMEOUT);
 }
 
 static void ath10k_qmi_add_wlan_ver_smem(struct ath10k *ar, const char *fw_build_id)
@@ -847,16 +854,9 @@ static void ath10k_qmi_event_server_arrive(struct ath10k_qmi *qmi)
 
 	ret = ath10k_qmi_msa_ready_send_sync_msg(qmi);
 	if (ret)
-		goto err_setup_msa;
+		return;
 
-	ret = ath10k_qmi_cap_send_sync_msg(qmi);
-	if (ret)
-		goto err_setup_msa;
-
-	return;
-
-err_setup_msa:
-	ath10k_qmi_remove_msa_permission(qmi);
+	ath10k_qmi_cap_send_sync_msg(qmi);
 }
 
 static int ath10k_qmi_fetch_board_file(struct ath10k_qmi *qmi)
@@ -905,7 +905,10 @@ static void ath10k_qmi_event_server_exit(struct ath10k_qmi *qmi)
 	struct ath10k *ar = qmi->ar;
 	struct ath10k_snoc *ar_snoc = ath10k_snoc_priv(ar);
 
-	ath10k_qmi_remove_msa_permission(qmi);
+	/*
+	 * The memory stays assigned: after a crash the WLAN hardware still
+	 * uses it, and the restarted modem would die of the XPU violation.
+	 */
 	ath10k_core_free_board_files(ar);
 	if (!test_bit(ATH10K_SNOC_FLAG_UNREGISTERING, &ar_snoc->flags) &&
 	    !test_bit(ATH10K_SNOC_FLAG_MODEM_STOPPED, &ar_snoc->flags))

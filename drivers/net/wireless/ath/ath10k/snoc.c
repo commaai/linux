@@ -478,6 +478,9 @@ static void ath10k_snoc_write32(struct ath10k *ar, u32 offset, u32 value)
 {
 	struct ath10k_snoc *ar_snoc = ath10k_snoc_priv(ar);
 
+	if (test_bit(ATH10K_SNOC_FLAG_FENCED, &ar_snoc->flags))
+		return;
+
 	iowrite32(value, ar_snoc->mem + offset);
 }
 
@@ -485,6 +488,9 @@ static u32 ath10k_snoc_read32(struct ath10k *ar, u32 offset)
 {
 	struct ath10k_snoc *ar_snoc = ath10k_snoc_priv(ar);
 	u32 val;
+
+	if (test_bit(ATH10K_SNOC_FLAG_FENCED, &ar_snoc->flags))
+		return 0;
 
 	val = ioread32(ar_snoc->mem + offset);
 
@@ -945,8 +951,11 @@ static int ath10k_snoc_hif_start(struct ath10k *ar)
 
 	netif_threaded_enable(ar->napi_dev);
 	ath10k_core_napi_enable(ar);
-	if (!test_and_set_bit(ATH10K_SNOC_FLAG_IRQS_ENABLED, &ar_snoc->flags))
+	mutex_lock(&ar_snoc->modem_lock);
+	if (!test_bit(ATH10K_SNOC_FLAG_FENCED, &ar_snoc->flags) &&
+	    !test_and_set_bit(ATH10K_SNOC_FLAG_IRQS_ENABLED, &ar_snoc->flags))
 		ath10k_snoc_irq_enable(ar);
+	mutex_unlock(&ar_snoc->modem_lock);
 	ath10k_snoc_rx_post(ar);
 
 	clear_bit(ATH10K_SNOC_FLAG_RECOVERY, &ar_snoc->flags);
@@ -1073,6 +1082,10 @@ static void ath10k_snoc_wlan_disable(struct ath10k *ar)
 {
 	struct ath10k_snoc *ar_snoc = ath10k_snoc_priv(ar);
 
+	/* Already switched off when the modem stop began, or crashed */
+	if (test_bit(ATH10K_SNOC_FLAG_FENCED, &ar_snoc->flags))
+		return;
+
 	/* If both ATH10K_FLAG_CRASH_FLUSH and ATH10K_SNOC_FLAG_RECOVERY
 	 * flags are not set, it means that the driver has restarted
 	 * due to a crash inject via debugfs. In this case, the driver
@@ -1096,10 +1109,14 @@ static void ath10k_snoc_hif_power_down(struct ath10k *ar)
 static int ath10k_snoc_hif_power_up(struct ath10k *ar,
 				    enum ath10k_firmware_mode fw_mode)
 {
+	struct ath10k_snoc *ar_snoc = ath10k_snoc_priv(ar);
 	int ret;
 
 	ath10k_dbg(ar, ATH10K_DBG_SNOC, "%s:WCN3990 driver state = %d\n",
 		   __func__, ar->state);
+
+	if (test_bit(ATH10K_SNOC_FLAG_FENCED, &ar_snoc->flags))
+		return -ESHUTDOWN;
 
 	ret = ath10k_hw_power_on(ar);
 	if (ret) {
@@ -1382,7 +1399,18 @@ int ath10k_snoc_fw_indication(struct ath10k *ar, u64 type)
 
 	switch (type) {
 	case ATH10K_QMI_EVENT_FW_READY_IND:
-		if (test_bit(ATH10K_SNOC_FLAG_REGISTERED, &ar_snoc->flags)) {
+		/* The WLAN block is up again, unless the next stop has begun */
+		mutex_lock(&ar_snoc->modem_lock);
+		if (!test_bit(ATH10K_SNOC_FLAG_MODEM_STOPPED, &ar_snoc->flags))
+			clear_bit(ATH10K_SNOC_FLAG_FENCED, &ar_snoc->flags);
+		mutex_unlock(&ar_snoc->modem_lock);
+
+		/*
+		 * Restart the firmware, or probe again if a modem shutdown cut
+		 * the first probe short.
+		 */
+		if (test_bit(ATH10K_SNOC_FLAG_REGISTERED, &ar_snoc->flags) &&
+		    test_bit(ATH10K_FLAG_CORE_REGISTERED, &ar->dev_flags)) {
 			ath10k_core_start_recovery(ar);
 			break;
 		}
@@ -1535,10 +1563,29 @@ static int ath10k_snoc_modem_notify(struct notifier_block *nb, unsigned long act
 	case QCOM_SSR_BEFORE_SHUTDOWN:
 		ath10k_dbg(ar, ATH10K_DBG_SNOC, "received modem %s event\n",
 			   notify_data->crashed ? "crashed" : "stopping");
-		if (!notify_data->crashed)
-			set_bit(ATH10K_SNOC_FLAG_MODEM_STOPPED, &ar_snoc->flags);
-		else
-			clear_bit(ATH10K_SNOC_FLAG_MODEM_STOPPED, &ar_snoc->flags);
+
+		/*
+		 * The WLAN block goes down with the modem, and a register
+		 * access after that stalls the interconnect. Stop all register
+		 * access until the WLAN firmware is ready again, fail commands
+		 * right away instead of waiting for the firmware, and, unless
+		 * the modem crashed, switch the WLAN firmware off while the
+		 * modem can still do it cleanly. The CE IRQs are level
+		 * triggered and can't be masked in the device any more, so
+		 * disable them until the next start.
+		 */
+		mutex_lock(&ar_snoc->modem_lock);
+		if (test_and_clear_bit(ATH10K_SNOC_FLAG_IRQS_ENABLED, &ar_snoc->flags))
+			ath10k_snoc_irq_disable(ar);
+		set_bit(ATH10K_SNOC_FLAG_FENCED, &ar_snoc->flags);
+		assign_bit(ATH10K_SNOC_FLAG_MODEM_STOPPED, &ar_snoc->flags,
+			   !notify_data->crashed);
+		mutex_unlock(&ar_snoc->modem_lock);
+
+		set_bit(ATH10K_FLAG_CRASH_FLUSH, &ar->dev_flags);
+		if (!notify_data->crashed &&
+		    test_bit(ATH10K_SNOC_FLAG_REGISTERED, &ar_snoc->flags))
+			ath10k_qmi_wlan_disable(ar);
 		break;
 
 	case QCOM_SSR_AFTER_SHUTDOWN:
@@ -1768,6 +1815,7 @@ static int ath10k_snoc_probe(struct platform_device *pdev)
 	ar_snoc->ar = ar;
 	ar_snoc->ce.bus_ops = &ath10k_snoc_bus_ops;
 	ar->ce_priv = &ar_snoc->ce;
+	mutex_init(&ar_snoc->modem_lock);
 	msa_size = drv_data->msa_size;
 
 	ath10k_snoc_quirks_init(ar);
