@@ -14,6 +14,7 @@
 #include <media/v4l2-flash-led-class.h>
 
 /* registers definitions */
+#define FLASH_SEC_ACCESS_REG		0xd0
 #define FLASH_REVISION_REG		0x00
 #define FLASH_4CH_REVISION_V0P1		0x01
 
@@ -586,7 +587,7 @@ static int qcom_flash_led_brightness_set(struct led_classdev *led_cdev,
 {
 	struct led_classdev_flash *fled_cdev = lcdev_to_flcdev(led_cdev);
 	struct qcom_flash_led *led = flcdev_to_qcom_fled(fled_cdev);
-	u32 current_ma = brightness * led->max_torch_current_ma / LED_FULL;
+	u32 current_ma = brightness * led->max_torch_current_ma / led_cdev->max_brightness;
 	bool enable = !!brightness;
 	int rc;
 
@@ -950,6 +951,11 @@ static int qcom_flash_led_probe(struct platform_device *pdev)
 
 		flash_data->leds_count++;
 	}
+
+	/* the clamp ignores writes, unless this unlocks it for the next one */
+	rc = regmap_write(regmap, reg_base + FLASH_SEC_ACCESS_REG, 0xa5);
+	if (rc < 0)
+		goto release;
 
 	return regmap_field_write(flash_data->r_fields[REG_TORCH_CLAMP], flash_data->torch_clamp);
 release:
