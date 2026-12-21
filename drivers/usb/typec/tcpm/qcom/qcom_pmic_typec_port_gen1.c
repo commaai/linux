@@ -76,6 +76,9 @@
 #define TM_IO_DTEST4_SEL				0xe9
 #define PBS_CRUDE_SENSOR_ENABLE				0xa5
 
+#define MISC_CFG_REG					0x52
+#define  TCC_DEBOUNCE_20MS				BIT(5)
+
 struct gen1_typec_port {
 	struct device		*dev;
 	struct tcpm_port	*tcpm_port;
@@ -494,6 +497,16 @@ static int gen1_typec_port_start(struct pmic_typec *tcpm,
 	ret = regmap_update_bits(port->regmap,
 				 port->base + TYPEC_CFG_REG,
 				 TYPEC_OR_U_USB, 0);
+	if (ret)
+		return ret;
+
+	/*
+	 * TCPM debounces CC itself. With the default 120 ms hardware
+	 * tCCDebounce, an attach in TryWait.SRC is reported after tDRPTry.
+	 */
+	ret = regmap_update_bits(port->regmap, port->base +
+				 MISC_BASE_OFFSET + MISC_CFG_REG,
+				 TCC_DEBOUNCE_20MS, TCC_DEBOUNCE_20MS);
 	if (ret)
 		return ret;
 
