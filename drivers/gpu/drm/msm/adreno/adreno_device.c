@@ -310,12 +310,19 @@ static int adreno_runtime_resume(struct device *dev)
 	int ret = gpu->funcs->pm_resume(gpu);
 	if (!ret)
 		ret = msm_perfcntr_resume(gpu);
+	/*
+	 * As downstream: keep the CPUs out of the deepest idle states. Waking
+	 * up from them after each job costs more than they save meanwhile.
+	 */
+	if (!ret)
+		cpu_latency_qos_add_request(&gpu->cpu_latency, 460);
 	return ret;
 }
 
 static int adreno_runtime_suspend(struct device *dev)
 {
 	struct msm_gpu *gpu = dev_to_gpu(dev);
+	int ret;
 
 	/*
 	 * We should be holding a runpm ref, which will prevent
@@ -326,7 +333,10 @@ static int adreno_runtime_suspend(struct device *dev)
 
 	msm_perfcntr_suspend(gpu);
 
-	return gpu->funcs->pm_suspend(gpu);
+	ret = gpu->funcs->pm_suspend(gpu);
+	if (!ret)
+		cpu_latency_qos_remove_request(&gpu->cpu_latency);
+	return ret;
 }
 
 static void suspend_scheduler(struct msm_gpu *gpu)
