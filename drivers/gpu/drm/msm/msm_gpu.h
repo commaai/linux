@@ -12,6 +12,7 @@
 #include <linux/devfreq.h>
 #include <linux/interconnect.h>
 #include <linux/pm_opp.h>
+#include <linux/pm_qos.h>
 #include <linux/regulator/consumer.h>
 
 #include "msm_drv.h"
@@ -175,6 +176,9 @@ struct msm_gpu {
 	const struct msm_gpu_funcs *funcs;
 
 	struct adreno_smmu_priv adreno_smmu;
+
+	/** cpu_latency: limits the CPUs' idle states while the GPU is powered */
+	struct pm_qos_request cpu_latency;
 
 	struct msm_ringbuffer *rb[MSM_GPU_MAX_RINGS];
 	int nr_rings;
