@@ -105,6 +105,18 @@ static void qcom_smmu_tlb_sync(struct arm_smmu_device *smmu, int page,
 	qcom_smmu_tlb_sync_debug(smmu);
 }
 
+static void qcom_sdm845_smmu500_write_sctlr(struct arm_smmu_device *smmu,
+		int idx, u32 reg)
+{
+	/*
+	 * The camera's ICP firmware now and then reads an address that isn't
+	 * mapped. Without this its valid accesses are terminated as well until
+	 * the fault is cleared, and it crashes.
+	 */
+	arm_smmu_cb_write(smmu, idx, ARM_SMMU_CB_SCTLR,
+			  reg | ARM_SMMU_SCTLR_HUPCF);
+}
+
 static void qcom_adreno_smmu_write_sctlr(struct arm_smmu_device *smmu, int idx,
 		u32 reg)
 {
@@ -634,6 +646,7 @@ static const struct arm_smmu_impl sdm845_smmu_500_impl = {
 	.cfg_probe = qcom_smmu_cfg_probe,
 	.def_domain_type = qcom_smmu_def_domain_type,
 	.reset = qcom_sdm845_smmu500_reset,
+	.write_sctlr = qcom_sdm845_smmu500_write_sctlr,
 	.write_s2cr = qcom_smmu_write_s2cr,
 	.tlb_sync = qcom_smmu_tlb_sync,
 #ifdef CONFIG_ARM_SMMU_QCOM_DEBUG
