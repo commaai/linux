@@ -91,7 +91,7 @@ static int ath10k_qmi_setup_msa_permissions(struct ath10k_qmi *qmi)
 	int ret;
 	int i;
 
-	if (qmi->msa_fixed_perm)
+	if (qmi->msa_fixed_perm || qmi->msa_assigned)
 		return 0;
 
 	for (i = 0; i < qmi->nr_mem_region; i++) {
@@ -100,23 +100,13 @@ static int ath10k_qmi_setup_msa_permissions(struct ath10k_qmi *qmi)
 			goto err_unmap;
 	}
 
+	qmi->msa_assigned = true;
 	return 0;
 
 err_unmap:
 	for (i--; i >= 0; i--)
 		ath10k_qmi_unmap_msa_permission(qmi, &qmi->mem_region[i]);
 	return ret;
-}
-
-static void ath10k_qmi_remove_msa_permission(struct ath10k_qmi *qmi)
-{
-	int i;
-
-	if (qmi->msa_fixed_perm)
-		return;
-
-	for (i = 0; i < qmi->nr_mem_region; i++)
-		ath10k_qmi_unmap_msa_permission(qmi, &qmi->mem_region[i]);
 }
 
 static int ath10k_qmi_msa_mem_info_send_sync_msg(struct ath10k_qmi *qmi)
@@ -864,16 +854,9 @@ static void ath10k_qmi_event_server_arrive(struct ath10k_qmi *qmi)
 
 	ret = ath10k_qmi_msa_ready_send_sync_msg(qmi);
 	if (ret)
-		goto err_setup_msa;
+		return;
 
-	ret = ath10k_qmi_cap_send_sync_msg(qmi);
-	if (ret)
-		goto err_setup_msa;
-
-	return;
-
-err_setup_msa:
-	ath10k_qmi_remove_msa_permission(qmi);
+	ath10k_qmi_cap_send_sync_msg(qmi);
 }
 
 static int ath10k_qmi_fetch_board_file(struct ath10k_qmi *qmi)
@@ -922,7 +905,10 @@ static void ath10k_qmi_event_server_exit(struct ath10k_qmi *qmi)
 	struct ath10k *ar = qmi->ar;
 	struct ath10k_snoc *ar_snoc = ath10k_snoc_priv(ar);
 
-	ath10k_qmi_remove_msa_permission(qmi);
+	/*
+	 * The memory stays assigned: after a crash the WLAN hardware still
+	 * uses it, and the restarted modem would die of the XPU violation.
+	 */
 	ath10k_core_free_board_files(ar);
 	if (!test_bit(ATH10K_SNOC_FLAG_UNREGISTERING, &ar_snoc->flags) &&
 	    !test_bit(ATH10K_SNOC_FLAG_MODEM_STOPPED, &ar_snoc->flags))
