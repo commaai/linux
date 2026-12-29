@@ -2,3 +2,4 @@
 obj-y += camss/
 obj-y += iris/
 obj-y += venus/
+obj-$(CONFIG_VIDEO_QCOM_SDE_ROTATOR) += sde_rotator.o
