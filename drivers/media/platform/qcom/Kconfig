@@ -5,3 +5,15 @@ comment "Qualcomm media platform drivers"
 source "drivers/media/platform/qcom/camss/Kconfig"
 source "drivers/media/platform/qcom/iris/Kconfig"
 source "drivers/media/platform/qcom/venus/Kconfig"
+
+config VIDEO_QCOM_SDE_ROTATOR
+	bool "Qualcomm SDM845 display rotator driver"
+	depends on V4L_MEM2MEM_DRIVERS
+	depends on VIDEO_DEV=y
+	depends on ARCH_QCOM || COMPILE_TEST
+	depends on PM && PM_OPP && INTERCONNECT
+	select VIDEOBUF2_DMA_CONTIG
+	select V4L2_MEM2MEM_DEV
+	help
+	  V4L2 mem2mem driver for the offline rotator in the display subsystem
+	  of the SDM845. It turns RGBA frames by 90 or 270 degrees.
