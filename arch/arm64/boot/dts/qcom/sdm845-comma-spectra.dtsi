@@ -82,9 +82,7 @@
 	camera_rear_dvdd_en_default: camera-rear-dvdd-en-state {
 		pins = "gpio12";
 		function = "normal";
-		bias-disable;
 		drive-push-pull;
-		qcom,drive-strength = <PMIC_GPIO_STRENGTH_HIGH>;
 		output-low;
 	};
 };
