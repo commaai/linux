@@ -272,6 +272,18 @@ int ieee80211_parse_ch_switch_ie(struct ieee80211_sub_if_data *sdata,
 		new_chan_no = elems->ch_switch_ie->new_ch_num;
 		csa_ie->count = elems->ch_switch_ie->count;
 		csa_ie->mode = elems->ch_switch_ie->mode;
+	} else if (ext_chansw_elem && !unprot_action &&
+		   sdata->vif.type == NL80211_IFTYPE_STATION &&
+		   current_band == NL80211_BAND_2GHZ &&
+		   ext_chansw_elem->new_operating_class < 81 &&
+		   ext_chansw_elem->new_ch_num <= 14) {
+		/* A country's own class, without the plain element: Qualcomm's
+		 * access points on 2.4 GHz. No other band has these channels
+		 * and such a class.
+		 */
+		new_chan_no = ext_chansw_elem->new_ch_num;
+		csa_ie->count = ext_chansw_elem->count;
+		csa_ie->mode = ext_chansw_elem->mode;
 	}
 
 	/* nothing here we understand */
