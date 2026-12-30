@@ -136,6 +136,7 @@
 		reg-names = "csiphy";
 		reg-cam-base = <0x65000>;
 		interrupts = <GIC_SPI 477 IRQ_TYPE_EDGE_RISING>;
+		power-domains = <&clock_camcc TITAN_TOP_GDSC>;
 		interrupt-names = "csiphy";
 		clocks = <&clock_camcc CAM_CC_CAMNOC_AXI_CLK>,
 			<&clock_camcc CAM_CC_SOC_AHB_CLK>,
@@ -165,6 +166,7 @@
 		reg-names = "csiphy";
 		reg-cam-base = <0x66000>;
 		interrupts = <GIC_SPI 478 IRQ_TYPE_EDGE_RISING>;
+		power-domains = <&clock_camcc TITAN_TOP_GDSC>;
 		interrupt-names = "csiphy";
 		clocks = <&clock_camcc CAM_CC_CAMNOC_AXI_CLK>,
 			<&clock_camcc CAM_CC_SOC_AHB_CLK>,
@@ -194,6 +196,7 @@
 		reg-names = "csiphy";
 		reg-cam-base = <0x67000>;
 		interrupts = <GIC_SPI 479 IRQ_TYPE_EDGE_RISING>;
+		power-domains = <&clock_camcc TITAN_TOP_GDSC>;
 		interrupt-names = "csiphy";
 		clocks = <&clock_camcc CAM_CC_CAMNOC_AXI_CLK>,
 			<&clock_camcc CAM_CC_SOC_AHB_CLK>,
@@ -226,6 +229,7 @@
 		reg-cam-base = <0x4a000>;
 		interrupt-names = "cci";
 		interrupts = <GIC_SPI 460 IRQ_TYPE_EDGE_RISING>;
+		power-domains = <&clock_camcc TITAN_TOP_GDSC>;
 		clocks = <&clock_camcc CAM_CC_CAMNOC_AXI_CLK>,
 			<&clock_camcc CAM_CC_SOC_AHB_CLK>,
 			<&clock_camcc CAM_CC_SLOW_AHB_CLK_SRC>,
@@ -471,6 +475,7 @@
 		reg-names = "cpas-cdm";
 		reg-cam-base = <0x48000>;
 		interrupts = <GIC_SPI 461 IRQ_TYPE_EDGE_RISING>;
+		power-domains = <&clock_camcc TITAN_TOP_GDSC>;
 		interrupt-names = "cpas-cdm";
 		clock-names = "gcc_camera_ahb",
 			"gcc_camera_axi",
@@ -736,6 +741,7 @@
 		reg-names = "a5_qgic", "a5_sierra", "a5_csr";
 		reg-cam-base = <0x00000 0x10000 0x18000>;
 		interrupts = <GIC_SPI 463 IRQ_TYPE_EDGE_RISING>;
+		power-domains = <&clock_camcc TITAN_TOP_GDSC>;
 		interrupt-names = "a5";
 		clock-names = "gcc_cam_ahb_clk",
 			"gcc_cam_axi_clk",

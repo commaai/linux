@@ -17,6 +17,7 @@
 #include <linux/gpio/driver.h>
 #include <linux/pinctrl/consumer.h>
 #include <linux/pm_opp.h>
+#include <linux/pm_runtime.h>
 #include "cam_compat_qcom.h"
 #include "cam_soc_util.h"
 #include "cam_debug_util.h"
@@ -1555,6 +1556,10 @@ int cam_soc_util_request_platform_resource(
 		return -EINVAL;
 	}
 
+	rc = devm_pm_runtime_enable(soc_info->dev);
+	if (rc)
+		return rc;
+
 	for (i = 0; i < soc_info->num_mem_block; i++) {
 		if (soc_info->reserve_mem) {
 			if (!request_mem_region(soc_info->mem_block[i]->start,
@@ -1736,10 +1741,17 @@ int cam_soc_util_enable_platform_resource(struct cam_hw_soc_info *soc_info,
 	if (!soc_info)
 		return -EINVAL;
 
+	/* the GDSC: off between two uses, that's what resets the hardware */
+	rc = pm_runtime_resume_and_get(soc_info->dev);
+	if (rc) {
+		CAM_ERR(CAM_UTIL, "power domain enable failed");
+		return rc;
+	}
+
 	rc = cam_soc_util_regulator_enable_default(soc_info);
 	if (rc) {
 		CAM_ERR(CAM_UTIL, "Regulators enable failed");
-		return rc;
+		goto put_pm;
 	}
 
 	if (enable_clocks) {
@@ -1776,6 +1788,8 @@ disable_clk:
 disable_regulator:
 	cam_soc_util_regulator_disable_default(soc_info);
 
+put_pm:
+	pm_runtime_put_sync(soc_info->dev);
 
 	return rc;
 }
@@ -1795,6 +1809,8 @@ int cam_soc_util_disable_platform_resource(struct cam_hw_soc_info *soc_info,
 		cam_soc_util_clk_disable_default(soc_info);
 
 	cam_soc_util_regulator_disable_default(soc_info);
+
+	pm_runtime_put_sync(soc_info->dev);
 
 	if (soc_info->pinctrl_info.pinctrl &&
 		soc_info->pinctrl_info.gpio_state_suspend)
