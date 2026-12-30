@@ -627,7 +627,7 @@ int cam_isp_add_io_buffers(
 				CAM_DBG(CAM_ISP,
 					"mmu_hdl=0x%x, size=%d, end=0x%x",
 					mmu_hdl, (int)size,
-					io_addr[plane_id]+size);
+					(u64)(io_addr[plane_id] + size));
 
 			}
 			if (!plane_id) {

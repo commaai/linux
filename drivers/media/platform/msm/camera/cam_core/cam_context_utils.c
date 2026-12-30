@@ -918,7 +918,7 @@ end:
 	return rc;
 }
 
-int32_t cam_context_dump_pf_info_to_hw(struct cam_context *ctx,
+static int cam_context_dump_pf_info_to_hw(struct cam_context *ctx,
 	struct cam_packet *packet, unsigned long iova, uint32_t buf_info,
 	bool *mem_found)
 {
@@ -950,5 +950,45 @@ int32_t cam_context_dump_pf_info_to_hw(struct cam_context *ctx,
 	}
 
 end:
+	return rc;
+}
+
+int cam_context_dump_active_request(void *data, unsigned long iova,
+	uint32_t buf_info)
+{
+	struct cam_context *ctx = data;
+	struct cam_ctx_request *req;
+	struct cam_packet *packet[CAM_CTX_REQ_MAX];
+	uint64_t req_id[CAM_CTX_REQ_MAX];
+	bool mem_found = false;
+	int i, count = 0;
+	int rc = 0;
+
+	CAM_INFO(CAM_CTXT, "[%s][%d] iommu fault, state %d",
+		ctx->dev_name, ctx->ctx_id, ctx->state);
+
+	/* Requests complete at any time, so don't walk the list unlocked */
+	spin_lock_bh(&ctx->lock);
+	list_for_each_entry(req, &ctx->active_req_list, list) {
+		if (count == CAM_CTX_REQ_MAX)
+			break;
+		req_id[count] = req->request_id;
+		packet[count++] = req->pf_data.packet;
+	}
+	spin_unlock_bh(&ctx->lock);
+
+	for (i = 0; i < count; i++) {
+		CAM_INFO(CAM_CTXT, "req_id : %lld", req_id[i]);
+
+		rc = cam_context_dump_pf_info_to_hw(ctx, packet[i], iova,
+			buf_info, &mem_found);
+		if (rc)
+			CAM_ERR(CAM_CTXT, "Failed to dump pf info");
+
+		if (mem_found)
+			CAM_ERR(CAM_CTXT, "Found page fault in req %lld %d",
+				req_id[i], rc);
+	}
+
 	return rc;
 }

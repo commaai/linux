@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+config SPECTRA_CAMERA
+	tristate "Qualcomm Spectra camera driver of the 4.9 kernel"
+	depends on V4L_PLATFORM_DRIVERS
+	depends on ARCH_QCOM && VIDEO_DEV && I2C
+	select MEDIA_CONTROLLER
+	select VIDEO_V4L2_SUBDEV_API
+	help
+	  Camera driver of the comma four and comma 3X, with the ABI of the
+	  downstream kernel.

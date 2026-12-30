@@ -119,7 +119,7 @@ int cam_vfe_get_hw_caps(void *hw_priv, void *get_hw_cap_args, uint32_t arg_size)
 	return rc;
 }
 
-int cam_vfe_reset_irq_top_half(uint32_t    evt_id,
+static int cam_vfe_reset_irq_top_half(uint32_t    evt_id,
 	struct cam_irq_th_payload         *th_payload)
 {
 	int32_t                            rc = -EINVAL;
@@ -272,11 +272,14 @@ int cam_vfe_init_hw(void *hw_priv, void *init_hw_args, uint32_t arg_size)
 		goto deinint_vfe_res;
 	}
 
-	rc = core_info->vfe_bus->hw_ops.init(core_info->vfe_bus->bus_priv,
-		NULL, 0);
-	if (rc) {
-		CAM_ERR(CAM_ISP, "Bus HW init Failed rc=%d", rc);
-		goto deinint_vfe_res;
+	/* The probe reset has no acquired resource or interrupt tasklet. */
+	if (isp_res) {
+		rc = core_info->vfe_bus->hw_ops.init(
+			core_info->vfe_bus->bus_priv, NULL, 0);
+		if (rc) {
+			CAM_ERR(CAM_ISP, "Bus HW init Failed rc=%d", rc);
+			goto deinint_vfe_res;
+		}
 	}
 
 	vfe_hw->hw_state = CAM_HW_STATE_POWER_UP;
@@ -409,11 +412,7 @@ int cam_vfe_reset(void *hw_priv, void *reset_core_args, uint32_t arg_size)
 
 void cam_isp_hw_get_timestamp(struct cam_isp_timestamp *time_stamp)
 {
-	struct timespec ts;
-
-	get_monotonic_boottime(&ts);
-	time_stamp->mono_time.tv_sec    = ts.tv_sec;
-	time_stamp->mono_time.tv_usec   = ts.tv_nsec/1000;
+	ktime_get_boottime_ts64(&time_stamp->mono_time);
 }
 
 static int cam_vfe_irq_top_half(uint32_t    evt_id,

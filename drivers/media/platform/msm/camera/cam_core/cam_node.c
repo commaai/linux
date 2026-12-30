@@ -36,7 +36,7 @@ static void cam_node_print_ctx_state(
 			"[%s][%d] : state=%d, refcount=%d, active_req_list=%d, pending_req_list=%d, wait_req_list=%d, free_req_list=%d",
 			ctx->dev_name,
 			i, ctx->state,
-			atomic_read(&(ctx->refcount.refcount)),
+			kref_read(&ctx->refcount),
 			list_empty(&ctx->active_req_list),
 			list_empty(&ctx->pending_req_list),
 			list_empty(&ctx->wait_req_list),
@@ -338,7 +338,7 @@ destroy_dev_hdl:
 
 	CAM_DBG(CAM_CORE, "[%s] Release ctx_id=%d, refcount=%d",
 		node->name, ctx->ctx_id,
-		atomic_read(&(ctx->refcount.refcount)));
+		kref_read(&ctx->refcount));
 
 	return rc;
 }
@@ -490,7 +490,7 @@ int cam_node_init(struct cam_node *node, struct cam_hw_mgr_intf *hw_mgr_intf,
 
 	memset(node, 0, sizeof(*node));
 
-	strlcpy(node->name, name, sizeof(node->name));
+	strscpy(node->name, name, sizeof(node->name));
 
 	memcpy(&node->hw_mgr_intf, hw_mgr_intf, sizeof(node->hw_mgr_intf));
 	node->crm_node_intf.apply_req = __cam_node_crm_apply_req;
