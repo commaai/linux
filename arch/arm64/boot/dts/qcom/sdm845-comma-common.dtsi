@@ -611,6 +611,11 @@
 	bias-disable;
 };
 
+&qup_uart9_rx {
+	drive-strength = <2>;
+	bias-pull-up;
+};
+
 &qupv3_id_0 {
 	status = "okay";
 };
