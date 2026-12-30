@@ -23,6 +23,8 @@
 #define PCC_BLUE_R_OFF 0x18
 #define PCC_BLUE_G_OFF 0x24
 #define PCC_BLUE_B_OFF 0x30
+#define PCC_C_OFF 0x4
+#define PCC_RR_OFF 0x64
 
 /* DSPP_GC */
 #define GC_EN BIT(0)
@@ -35,6 +37,15 @@
 #define GC_C0_INDEX_OFF 0x8
 #define GC_C1_INDEX_OFF 0x10
 #define GC_C2_INDEX_OFF 0x18
+
+/* DSPP_IGC */
+#define IGC_EN BIT(0)
+#define IGC_DIS 0
+#define IGC_DITHER_OFF 0x7e0
+#define IGC_DITHER_MASK GENMASK(3, 0)
+#define IGC_DATA_MASK GENMASK(11, 0)
+#define IGC_INDEX_UPDATE BIT(25)
+#define IGC_DSPP_SEL_MASK(n) ((GENMASK(3, 0) & ~BIT(n)) << 28)
 
 static void dpu_setup_dspp_pcc(struct dpu_hw_dspp *ctx,
 		struct dpu_hw_pcc_cfg *cfg)
@@ -73,6 +84,59 @@ static void dpu_setup_dspp_pcc(struct dpu_hw_dspp *ctx,
 	DPU_REG_WRITE(&ctx->hw, base + PCC_BLUE_B_OFF, cfg->b.b);
 
 	DPU_REG_WRITE(&ctx->hw, base, PCC_EN);
+}
+
+static void dpu_setup_dspp_pcc_v4(struct dpu_hw_dspp *ctx,
+				  const struct dpu_hw_pcc_v4 *cfg)
+{
+	/* rb comes before gb in the registers */
+	static const u8 reg[8] = { 0, 1, 2, 3, 4, 6, 5, 7 };
+	u32 base = ctx->cap->sblk->pcc.base;
+	int i, j;
+
+	for (i = 0; i < 3; i++) {
+		for (j = 0; j < 8; j++)
+			DPU_REG_WRITE(&ctx->hw, base + PCC_C_OFF + reg[j] * 12 + i * 4,
+				      cfg->coeff[i][j]);
+		for (j = 0; j < 3; j++)
+			DPU_REG_WRITE(&ctx->hw, base + PCC_RR_OFF + j * 12 + i * 4,
+				      cfg->coeff2[i][j]);
+	}
+
+	DPU_REG_WRITE(&ctx->hw, base, PCC_EN);
+}
+
+static void dpu_setup_dspp_igc(struct dpu_hw_dspp *ctx,
+			       const struct dpu_hw_igc_lut *igc_lut)
+{
+	/* the DSPPs' tables are written through the MDP's registers */
+	struct dpu_hw_blk_reg_map mdp = {
+		.blk_addr = ctx->hw.blk_addr - ctx->cap->base,
+		.log_mask = ctx->hw.log_mask,
+	};
+	int i, j;
+	u32 val;
+
+	if (!igc_lut) {
+		DPU_REG_WRITE(&ctx->hw, 0, IGC_DIS);
+		return;
+	}
+
+	for (i = 0; i < 3; i++) {
+		for (j = 0; j < IGC_TBL_LEN; j++) {
+			val = igc_lut->lut[i][j] & IGC_DATA_MASK;
+			val |= IGC_DSPP_SEL_MASK(ctx->idx - DSPP_0);
+			if (j == 0)
+				val |= IGC_INDEX_UPDATE;
+			DPU_REG_WRITE(&mdp, DSPP_IGC_COLOR0_RAM_LUTN + i * 4, val);
+		}
+	}
+
+	if (igc_lut->flags & IGC_DITHER_ENABLE)
+		DPU_REG_WRITE(&ctx->hw, IGC_DITHER_OFF,
+			      igc_lut->strength & IGC_DITHER_MASK);
+
+	DPU_REG_WRITE(&ctx->hw, 0, IGC_EN);
 }
 
 static void dpu_setup_dspp_gc(struct dpu_hw_dspp *ctx,
@@ -146,6 +210,8 @@ struct dpu_hw_dspp *dpu_hw_dspp_init(struct drm_device *dev,
 		c->ops.setup_pcc = dpu_setup_dspp_pcc;
 	if (c->cap->sblk->gc.base)
 		c->ops.setup_gc = dpu_setup_dspp_gc;
+	c->ops.setup_pcc_v4 = dpu_setup_dspp_pcc_v4;
+	c->ops.setup_igc = dpu_setup_dspp_igc;
 
 	return c;
 }

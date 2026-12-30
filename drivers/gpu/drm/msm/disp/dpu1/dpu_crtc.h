@@ -120,6 +120,14 @@ struct dpu_crtc_frame_event {
  */
 #define DPU_CRTC_MAX_EVENT_COUNT	16
 
+/* The 4.9 kernel's properties for the DSPP, with its register values as blobs */
+enum {
+	SDE_DSPP_IGC,
+	SDE_DSPP_PCC,
+	SDE_DSPP_GC,
+	SDE_DSPP_MAX
+};
+
 /**
  * struct dpu_crtc - virtualized CRTC data structure
  * @base          : Base drm crtc structure
@@ -183,6 +191,8 @@ struct dpu_crtc {
 	struct dpu_core_perf_params cur_perf;
 
 	struct dpu_crtc_smmu_state_data smmu_state;
+
+	struct drm_property *sde_dspp_props[SDE_DSPP_MAX];
 };
 
 #define to_dpu_crtc(x) container_of(x, struct dpu_crtc, base)
@@ -202,6 +212,7 @@ struct dpu_crtc {
  * @mixers        : List of active mixers
  * @num_ctls      : Number of ctl paths in use
  * @hw_ctls       : List of active ctl paths
+ * @sde_dspp      : Blobs of the SDE_DSPP_* properties
  * @crc_source    : CRC source
  * @crc_frame_skip_count: Number of frames skipped before getting CRC
  */
@@ -222,6 +233,8 @@ struct dpu_crtc_state {
 
 	u32 num_ctls;
 	struct dpu_hw_ctl *hw_ctls[CRTC_DUAL_MIXERS];
+
+	struct drm_property_blob *sde_dspp[SDE_DSPP_MAX];
 
 	enum dpu_crtc_crc_source crc_source;
 	int crc_frame_skip_count;
