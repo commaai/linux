@@ -547,6 +547,8 @@ static int q6v5_reset_assert(struct q6v5 *qproc)
 
 	if (qproc->has_alt_reset) {
 		reset_control_assert(qproc->pdc_reset);
+		/* 6 cycles of the 32 kHz clock */
+		usleep_range(200, 300);
 		ret = reset_control_reset(qproc->mss_restart);
 		reset_control_deassert(qproc->pdc_reset);
 	} else if (qproc->has_spare_reg) {
