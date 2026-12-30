@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-# modprobe knows it as msm_vidc
-obj-m += msm-vidc.o
+obj-$(CONFIG_MSM_VIDC_V4L2) += msm-vidc.o
 
 # hfi packets end in arrays of one element that hold more
 ccflags-y += -I$(src) -I$(src)/governors -I$(src)/uapi -fstrict-flex-arrays=0

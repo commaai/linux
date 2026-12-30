@@ -1,7 +1,6 @@
 # msm_vidc video driver
 
-The downstream Qualcomm video encoder and decoder driver, ported to mainline
-and built as one module, `msm-vidc.ko` (`msm_vidc` for modprobe).
+The downstream Qualcomm video encoder and decoder driver, ported to mainline.
 It keeps the downstream V4L2 ABI, so openpilot's encoder and decoder run
 unmodified: `/dev/video32` is the decoder and `/dev/video33` the encoder.
 
@@ -20,7 +19,7 @@ It works only for what the comma four and comma 3X use: SDM845, H.264 and HEVC, 
   frees the port's buffers with `REQBUFS(0)` or closes the session. One whose
   dma-buf nobody else holds any more goes when the next new buffer is mapped.
 - `vidc_firmware.c` loads the firmware through TZ. The first open does that, and
-  it stays loaded until the module goes.
+  it stays loaded.
 - The headers for userspace are in `include/uapi`. `linux/msm_vidc_v4l2.h`
   has what the downstream kernel added to the V4L2 headers.
 - The device tree node is mainline's `&venus`, with another compatible, in

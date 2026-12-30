@@ -40,7 +40,8 @@ static int __init spectra_init(void)
 	return 0;
 }
 
-module_init(spectra_init);
+/* Late: the last component makes the nodes of the subdevices the others probed */
+late_initcall(spectra_init);
 MODULE_DESCRIPTION("SDM845 Spectra camera stack");
 MODULE_LICENSE("GPL v2");
 MODULE_IMPORT_NS("DMA_BUF");
