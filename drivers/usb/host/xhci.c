@@ -377,7 +377,12 @@ static void compliance_mode_recovery(struct timer_list *t)
 
 	for (i = 0; i < rhub->num_ports; i++) {
 		temp = xhci_portsc_readl(rhub->ports[i]);
-		if ((temp & PORT_PLS_MASK) == USB_SS_PORT_LS_COMP_MOD) {
+		if ((xhci->quirks & XHCI_MISSING_CAS) &&
+		    hcd->state == HC_STATE_SUSPENDED && xhci_port_is_stuck(temp)) {
+			/* The port posts no event. xhci_bus_resume() does the warm reset */
+			xhci_info(xhci, "SuperSpeed port stuck, PORTSC 0x%x, resuming root hub\n", temp);
+			usb_hcd_resume_root_hub(hcd);
+		} else if ((temp & PORT_PLS_MASK) == USB_SS_PORT_LS_COMP_MOD) {
 			/*
 			 * Compliance Mode Detected. Letting USB Core
 			 * handle the Warm Reset
@@ -566,7 +571,8 @@ static void xhci_init(struct usb_hcd *hcd)
 	xhci->interrupters[0]->isoc_bei_interval = AVOID_BEI_INTERVAL_MAX;
 
 	/* Initializing Compliance Mode Recovery Data If Needed */
-	if (xhci_compliance_mode_recovery_timer_quirk_check()) {
+	if ((xhci->quirks & XHCI_COMP_MODE_QUIRK) ||
+	    xhci_compliance_mode_recovery_timer_quirk_check()) {
 		xhci->quirks |= XHCI_COMP_MODE_QUIRK;
 		compliance_mode_recovery_timer_init(xhci);
 	}
