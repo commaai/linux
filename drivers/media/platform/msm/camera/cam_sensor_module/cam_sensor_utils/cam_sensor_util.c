@@ -29,12 +29,6 @@
 #define VALIDATE_VOLTAGE(min, max, config_val) ((config_val) && \
 	(config_val >= min) && (config_val <= max))
 
-static bool cam_sensor_gpio_is_mclk(const struct cam_gpio *gpio)
-{
-	return gpio->label &&
-		!strncmp(gpio->label, "CAMIF_MCLK", strlen("CAMIF_MCLK"));
-}
-
 static struct i2c_settings_list*
 	cam_sensor_get_i2c_ptr(struct i2c_settings_array *i2c_reg_settings,
 		uint32_t size)
@@ -802,16 +796,6 @@ int cam_sensor_util_request_gpio_table(
 
 	if (gpio_en) {
 		for (i = 0; i < size; i++) {
-			/*
-			 * The MCLK pin is driven by the cam_mclk pinmux
-			 * function (clock output), selected via the CCI
-			 * parent's pinctrl state before this call. Do NOT
-			 * gpio_request() it — that claims the pad as a plain
-			 * GPIO and the cam_mclk mux fails to apply, so no clock
-			 * reaches the sensor and the CCI chip-id read NACKs.
-			 */
-			if (cam_sensor_gpio_is_mclk(&gpio_tbl[i]))
-				continue;
 			rc = cam_res_mgr_gpio_request(soc_info->dev,
 					gpio_tbl[i].gpio,
 					gpio_tbl[i].flags, gpio_tbl[i].label);
@@ -823,21 +807,13 @@ int cam_sensor_util_request_gpio_table(
 				 */
 				CAM_ERR(CAM_SENSOR, "gpio %d:%s request fails",
 					gpio_tbl[i].gpio, gpio_tbl[i].label);
-				while (i--) {
-					if (cam_sensor_gpio_is_mclk(&gpio_tbl[i]))
-						continue;
-					cam_res_mgr_gpio_free_arry(soc_info->dev,
-						&gpio_tbl[i], 1);
-				}
+				cam_res_mgr_gpio_free_arry(soc_info->dev,
+					gpio_tbl, i);
 				return rc;
 			}
 		}
 	} else {
-		for (i = 0; i < size; i++) {
-			if (cam_sensor_gpio_is_mclk(&gpio_tbl[i]))
-				continue;
-			cam_res_mgr_gpio_free_arry(soc_info->dev, &gpio_tbl[i], 1);
-		}
+		cam_res_mgr_gpio_free_arry(soc_info->dev, gpio_tbl, size);
 	}
 
 	return rc;
