@@ -4038,7 +4038,11 @@ static int sd_probe(struct scsi_device *sdp)
 	if (!gd)
 		goto out_free;
 
-	index = ida_alloc(&sd_index_ida, GFP_KERNEL);
+	/* UFS LUNs 0 to 5 are always sda to sdf, the bootloader says root=/dev/sda6 */
+	if (sdp->lun < 6 && !strcmp(sdp->host->hostt->name, "ufshcd"))
+		index = ida_alloc_range(&sd_index_ida, sdp->lun, sdp->lun, GFP_KERNEL);
+	else
+		index = ida_alloc_min(&sd_index_ida, 6, GFP_KERNEL);
 	if (index < 0) {
 		sdev_printk(KERN_WARNING, sdp, "sd_probe: memory exhausted.\n");
 		goto out_put;
