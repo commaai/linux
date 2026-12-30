@@ -9,3 +9,13 @@ config SPECTRA_CAMERA
 	help
 	  Camera driver of the comma four and comma 3X, with the ABI of the
 	  downstream kernel.
+
+config MSM_VIDC_V4L2
+	tristate "Qualcomm msm_vidc video driver of the 4.9 kernel"
+	depends on V4L_PLATFORM_DRIVERS
+	depends on ARCH_QCOM && VIDEO_DEV
+	select QCOM_MDT_LOADER
+	select VIDEOBUF2_DMA_SG
+	help
+	  Video encoder and decoder driver of the comma four and comma 3X, with
+	  the ABI of the downstream kernel.

@@ -16,10 +16,9 @@
 #include <linux/slab.h>
 #include <linux/kernel.h>
 #include <linux/bitops.h>
-#include <soc/qcom/subsystem_restart.h>
 #include <asm/div64.h>
 #include "msm_vidc_common.h"
-#include "vidc_hfi_api.h"
+#include "vidc_hfi.h"
 #include "msm_vidc_debug.h"
 #include "msm_vidc_clocks.h"
 
@@ -1089,11 +1088,6 @@ static void handle_sys_init_done(enum hal_command_response cmd, void *data)
 		sys_init_msg->max_sessions_supported ?
 		min_t(u32, sys_init_msg->max_sessions_supported,
 		MAX_SUPPORTED_INSTANCES) : MAX_SUPPORTED_INSTANCES;
-
-	core->resources.max_secure_inst_count =
-		core->resources.max_secure_inst_count ?
-		core->resources.max_secure_inst_count :
-		core->resources.max_inst_count;
 
 	if (core->id == MSM_VIDC_CORE_VENUS &&
 		(core->dec_codec_supported & HAL_VIDEO_CODEC_H264))
@@ -2189,7 +2183,6 @@ static void handle_sys_error(enum hal_command_response cmd, void *data)
 	struct msm_vidc_inst *inst = NULL;
 	int rc = 0;
 
-	subsystem_crashed("venus");
 	if (!response) {
 		dprintk(VIDC_ERR,
 			"Failed to get valid response for sys error\n");
@@ -2214,7 +2207,6 @@ static void handle_sys_error(enum hal_command_response cmd, void *data)
 	}
 
 	dprintk(VIDC_WARN, "SYS_ERROR received for core %pK\n", core);
-	msm_vidc_noc_error_info(core);
 	call_hfi_op(hdev, flush_debug_queue, hdev->hfi_device_data);
 	list_for_each_entry(inst, &core->instances, list) {
 		dprintk(VIDC_WARN,
@@ -3020,7 +3012,6 @@ static int msm_comm_init_core(struct msm_vidc_inst *inst)
 		goto fail_core_init;
 	}
 	core->state = VIDC_CORE_INIT;
-	core->smmu_fault_handled = false;
 	core->trigger_ssr = false;
 
 core_already_inited:
@@ -3451,7 +3442,7 @@ static int set_output_buffers(struct msm_vidc_inst *inst,
 {
 	int rc = 0;
 	struct internal_buf *binfo = NULL;
-	u32 smem_flags = 0, buffer_size;
+	u32 buffer_size;
 	struct hal_buffer_requirements *output_buf, *extradata_buf;
 	int i;
 	struct hfi_device *hdev;
@@ -3496,9 +3487,6 @@ static int set_output_buffers(struct msm_vidc_inst *inst,
 			buffer_type);
 	}
 
-	if (inst->flags & VIDC_SECURE)
-		smem_flags |= SMEM_SECURE;
-
 	if (output_buf->buffer_size) {
 		for (i = 0; i < output_buf->buffer_count_actual;
 				i++) {
@@ -3509,18 +3497,12 @@ static int set_output_buffers(struct msm_vidc_inst *inst,
 				goto fail_kzalloc;
 			}
 			rc = msm_comm_smem_alloc(inst,
-					buffer_size, 1, smem_flags,
-					buffer_type, 0, &binfo->smem);
+					buffer_size, buffer_type,
+					0, &binfo->smem);
 			if (rc) {
 				dprintk(VIDC_ERR,
 					"Failed to allocate output memory\n");
 				goto err_no_mem;
-			}
-			rc = msm_comm_smem_cache_operations(inst,
-					&binfo->smem, SMEM_CACHE_CLEAN);
-			if (rc) {
-				dprintk(VIDC_WARN,
-					"Failed to clean cache may cause undefined behavior\n");
 			}
 			binfo->buffer_type = buffer_type;
 			binfo->buffer_ownership = DRIVER;
@@ -3599,13 +3581,6 @@ static int set_internal_buf_on_fw(struct msm_vidc_inst *inst,
 	}
 
 	hdev = inst->core->device;
-
-	rc = msm_comm_smem_cache_operations(inst,
-					handle, SMEM_CACHE_CLEAN);
-	if (rc) {
-		dprintk(VIDC_WARN,
-			"Failed to clean cache. Undefined behavior\n");
-	}
 
 	buffer_info.buffer_size = handle->size;
 	buffer_info.buffer_type = buffer_type;
@@ -3698,7 +3673,7 @@ static int allocate_and_set_internal_bufs(struct msm_vidc_inst *inst,
 			goto fail_kzalloc;
 		}
 		rc = msm_comm_smem_alloc(inst, internal_bufreq->buffer_size,
-				1, smem_flags, internal_bufreq->buffer_type,
+				internal_bufreq->buffer_type,
 				0, &binfo->smem);
 		if (rc) {
 			dprintk(VIDC_ERR,
@@ -3786,46 +3761,56 @@ int msm_comm_try_state(struct msm_vidc_inst *inst, int state)
 		rc = msm_comm_init_core(inst);
 		if (rc || state <= get_flipped_state(inst->state, state))
 			break;
+		fallthrough;
 	case MSM_VIDC_CORE_INIT_DONE:
 		rc = msm_comm_init_core_done(inst);
 		if (rc || state <= get_flipped_state(inst->state, state))
 			break;
+		fallthrough;
 	case MSM_VIDC_OPEN:
 		rc = msm_comm_session_init(flipped_state, inst);
 		if (rc || state <= get_flipped_state(inst->state, state))
 			break;
+		fallthrough;
 	case MSM_VIDC_OPEN_DONE:
 		rc = msm_comm_session_init_done(flipped_state, inst);
 		if (rc || state <= get_flipped_state(inst->state, state))
 			break;
+		fallthrough;
 	case MSM_VIDC_LOAD_RESOURCES:
 		rc = msm_vidc_load_resources(flipped_state, inst);
 		if (rc || state <= get_flipped_state(inst->state, state))
 			break;
+		fallthrough;
 	case MSM_VIDC_LOAD_RESOURCES_DONE:
 	case MSM_VIDC_START:
 		rc = msm_vidc_start(flipped_state, inst);
 		if (rc || state <= get_flipped_state(inst->state, state))
 			break;
+		fallthrough;
 	case MSM_VIDC_START_DONE:
 		rc = wait_for_state(inst, flipped_state, MSM_VIDC_START_DONE,
 				HAL_SESSION_START_DONE);
 		if (rc || state <= get_flipped_state(inst->state, state))
 			break;
+		fallthrough;
 	case MSM_VIDC_STOP:
 		rc = msm_vidc_stop(flipped_state, inst);
 		if (rc || state <= get_flipped_state(inst->state, state))
 			break;
+		fallthrough;
 	case MSM_VIDC_STOP_DONE:
 		rc = wait_for_state(inst, flipped_state, MSM_VIDC_STOP_DONE,
 				HAL_SESSION_STOP_DONE);
 		if (rc || state <= get_flipped_state(inst->state, state))
 			break;
 		dprintk(VIDC_DBG, "Moving to Stop Done state\n");
+		fallthrough;
 	case MSM_VIDC_RELEASE_RESOURCES:
 		rc = msm_vidc_release_res(flipped_state, inst);
 		if (rc || state <= get_flipped_state(inst->state, state))
 			break;
+		fallthrough;
 	case MSM_VIDC_RELEASE_RESOURCES_DONE:
 		rc = wait_for_state(inst, flipped_state,
 			MSM_VIDC_RELEASE_RESOURCES_DONE,
@@ -3834,22 +3819,26 @@ int msm_comm_try_state(struct msm_vidc_inst *inst, int state)
 			break;
 		dprintk(VIDC_DBG,
 				"Moving to release resources done state\n");
+		fallthrough;
 	case MSM_VIDC_CLOSE:
 		rc = msm_comm_session_close(flipped_state, inst);
 		if (rc || state <= get_flipped_state(inst->state, state))
 			break;
+		fallthrough;
 	case MSM_VIDC_CLOSE_DONE:
 		rc = wait_for_state(inst, flipped_state, MSM_VIDC_CLOSE_DONE,
 				HAL_SESSION_END_DONE);
 		if (rc || state <= get_flipped_state(inst->state, state))
 			break;
 		msm_comm_session_clean(inst);
+		fallthrough;
 	case MSM_VIDC_CORE_UNINIT:
 	case MSM_VIDC_CORE_INVALID:
 		dprintk(VIDC_DBG, "Sending core uninit\n");
 		rc = msm_vidc_deinit_core(inst);
 		if (rc || state == get_flipped_state(inst->state, state))
 			break;
+		fallthrough;
 	default:
 		dprintk(VIDC_ERR, "State not recognized\n");
 		rc = -EINVAL;
@@ -3865,8 +3854,6 @@ exit:
 				inst->state, state);
 		msm_comm_kill_session(inst);
 	} else {
-		trace_msm_vidc_common_state_change((void *)inst,
-				inst->state, state);
 	}
 	return rc;
 }
@@ -3999,8 +3986,7 @@ int msm_vidc_comm_cmd(void *instance, union msm_v4l2_cmd *cmd)
 			smem_flags |= SMEM_SECURE;
 
 		rc = msm_comm_smem_alloc(inst,
-				SZ_4K, 1, smem_flags,
-				HAL_BUFFER_INPUT, 0, &binfo->smem);
+				SZ_4K, HAL_BUFFER_INPUT, 0, &binfo->smem);
 		if (rc) {
 			kfree(binfo);
 			dprintk(VIDC_ERR,
@@ -5427,28 +5413,6 @@ enum hal_extradata_id msm_comm_get_hal_extradata_index(
 	return ret;
 };
 
-int msm_vidc_noc_error_info(struct msm_vidc_core *core)
-{
-	struct hfi_device *hdev;
-
-	if (!core || !core->device) {
-		dprintk(VIDC_WARN, "%s: Invalid parameters: %pK\n",
-			__func__, core);
-		return -EINVAL;
-	}
-
-	if (!core->resources.non_fatal_pagefaults)
-		return 0;
-
-	if (!core->smmu_fault_handled)
-		return 0;
-
-	hdev = core->device;
-	call_hfi_op(hdev, noc_error_info, hdev->hfi_device_data);
-
-	return 0;
-}
-
 int msm_vidc_trigger_ssr(struct msm_vidc_core *core,
 	enum hal_ssr_trigger_type type)
 {
@@ -5786,7 +5750,7 @@ int msm_comm_kill_session(struct msm_vidc_inst *inst)
 }
 
 int msm_comm_smem_alloc(struct msm_vidc_inst *inst,
-		size_t size, u32 align, u32 flags, enum hal_buffer buffer_type,
+		size_t size, enum hal_buffer buffer_type,
 		int map_kernel, struct msm_smem *smem)
 {
 	int rc = 0;
@@ -5795,8 +5759,8 @@ int msm_comm_smem_alloc(struct msm_vidc_inst *inst,
 		dprintk(VIDC_ERR, "%s: invalid inst: %pK\n", __func__, inst);
 		return -EINVAL;
 	}
-	rc = msm_smem_alloc(inst->mem_client, size, align,
-			flags, buffer_type, map_kernel, smem);
+	rc = msm_smem_alloc(inst->mem_client, size, buffer_type,
+			map_kernel, smem);
 	return rc;
 }
 
@@ -5810,24 +5774,11 @@ void msm_comm_smem_free(struct msm_vidc_inst *inst, struct msm_smem *mem)
 	msm_smem_free(inst->mem_client, mem);
 }
 
-int msm_comm_smem_cache_operations(struct msm_vidc_inst *inst,
-		struct msm_smem *mem, enum smem_cache_ops cache_ops)
-{
-	if (!inst || !mem) {
-		dprintk(VIDC_ERR,
-			"%s: invalid params: %pK %pK\n", __func__, inst, mem);
-		return -EINVAL;
-	}
-	return msm_smem_cache_operations(inst->mem_client, mem->handle,
-			mem->offset, mem->size, cache_ops);
-}
-
 int msm_comm_qbuf_cache_operations(struct msm_vidc_inst *inst,
 		struct v4l2_buffer *b)
 {
 	int rc = 0, i;
 	void *dma_buf;
-	void *handle;
 	bool skip;
 
 	if (!inst || !b) {
@@ -5841,7 +5792,6 @@ int msm_comm_qbuf_cache_operations(struct msm_vidc_inst *inst,
 		enum smem_cache_ops cache_ops;
 
 		dma_buf = msm_smem_get_dma_buf(b->m.planes[i].m.fd);
-		handle = msm_smem_get_handle(inst->mem_client, dma_buf);
 
 		offset = b->m.planes[i].data_offset;
 		size = b->m.planes[i].length - offset;
@@ -5877,14 +5827,13 @@ int msm_comm_qbuf_cache_operations(struct msm_vidc_inst *inst,
 		}
 
 		if (!skip) {
-			rc = msm_smem_cache_operations(inst->mem_client, handle,
+			rc = msm_smem_cache_operations(inst->mem_client, dma_buf,
 					offset, size, cache_ops);
 			if (rc)
 				print_v4l2_buffer(VIDC_ERR,
 					"qbuf cache ops failed", inst, b);
 		}
 
-		msm_smem_put_handle(inst->mem_client, handle);
 		msm_smem_put_dma_buf(dma_buf);
 	}
 
@@ -5896,7 +5845,6 @@ int msm_comm_dqbuf_cache_operations(struct msm_vidc_inst *inst,
 {
 	int rc = 0, i;
 	void *dma_buf;
-	void *handle;
 	bool skip;
 
 	if (!inst || !b) {
@@ -5910,7 +5858,6 @@ int msm_comm_dqbuf_cache_operations(struct msm_vidc_inst *inst,
 		enum smem_cache_ops cache_ops;
 
 		dma_buf = msm_smem_get_dma_buf(b->m.planes[i].m.fd);
-		handle = msm_smem_get_handle(inst->mem_client, dma_buf);
 
 		offset = b->m.planes[i].data_offset;
 		size = b->m.planes[i].length - offset;
@@ -5946,14 +5893,13 @@ int msm_comm_dqbuf_cache_operations(struct msm_vidc_inst *inst,
 		}
 
 		if (!skip) {
-			rc = msm_smem_cache_operations(inst->mem_client, handle,
+			rc = msm_smem_cache_operations(inst->mem_client, dma_buf,
 					offset, size, cache_ops);
 			if (rc)
 				print_v4l2_buffer(VIDC_ERR,
 					"dqbuf cache ops failed", inst, b);
 		}
 
-		msm_smem_put_handle(inst->mem_client, handle);
 		msm_smem_put_dma_buf(dma_buf);
 	}
 
@@ -6120,7 +6066,6 @@ void msm_comm_print_inst_info(struct msm_vidc_inst *inst)
 	struct internal_buf *buf;
 	bool is_decode = false;
 	enum vidc_ports port;
-	bool is_secure = false;
 
 	if (!inst) {
 		dprintk(VIDC_ERR, "%s - invalid param %pK\n",
@@ -6130,11 +6075,9 @@ void msm_comm_print_inst_info(struct msm_vidc_inst *inst)
 
 	is_decode = inst->session_type == MSM_VIDC_DECODER;
 	port = is_decode ? OUTPUT_PORT : CAPTURE_PORT;
-	is_secure = inst->flags & VIDC_SECURE;
 	dprintk(VIDC_ERR,
-			"%s session, %s, Codec type: %s HxW: %d x %d fps: %d bitrate: %d bit-depth: %s\n",
+			"%s session, Codec type: %s HxW: %d x %d fps: %d bitrate: %d bit-depth: %s\n",
 			is_decode ? "Decode" : "Encode",
-			is_secure ? "Secure" : "Non-Secure",
 			inst->fmts[port].name,
 			inst->prop.height[port], inst->prop.width[port],
 			inst->prop.fps, inst->prop.bitrate,

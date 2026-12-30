@@ -3585,4 +3585,6 @@ struct v4l2_ctrl_hdr10_mastering_display {
 	__u32 min_display_mastering_luminance;
 };
 
+#include <linux/msm_vidc_v4l2.h>
+
 #endif
