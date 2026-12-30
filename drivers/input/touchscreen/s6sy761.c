@@ -6,6 +6,7 @@
 
 #include <linux/unaligned.h>
 #include <linux/delay.h>
+#include <linux/gpio/consumer.h>
 #include <linux/i2c.h>
 #include <linux/input/mt.h>
 #include <linux/input/touchscreen.h>
@@ -107,6 +108,7 @@ enum s6sy761_regulators {
 struct s6sy761_data {
 	struct i2c_client *client;
 	struct regulator_bulk_data regulators[2];
+	struct gpio_desc *reset_gpio;
 	struct input_dev *input;
 	struct touchscreen_properties prop;
 
@@ -352,6 +354,10 @@ static int s6sy761_power_on(struct s6sy761_data *sdata)
 	if (ret)
 		return ret;
 
+	/* without this, events from before the driver would come first */
+	usleep_range(1000, 2000);
+	gpiod_set_value_cansleep(sdata->reset_gpio, 0);
+
 	msleep(140);
 
 	/* double check whether the touch is functional */
@@ -464,6 +470,11 @@ static int s6sy761_probe(struct i2c_client *client)
 				      sdata->regulators);
 	if (err)
 		return err;
+
+	sdata->reset_gpio = devm_gpiod_get_optional(&client->dev, "reset",
+						    GPIOD_OUT_HIGH);
+	if (IS_ERR(sdata->reset_gpio))
+		return PTR_ERR(sdata->reset_gpio);
 
 	err = devm_add_action_or_reset(&client->dev, s6sy761_power_off, sdata);
 	if (err)

@@ -34,6 +34,7 @@
 
 		pinctrl-names = "default";
 		pinctrl-0 = <&touch_reset_n>;
+		reset-gpios = <&tlmm 104 GPIO_ACTIVE_LOW>;
 
 		touchscreen-size-x = <1080>;
 		touchscreen-size-y = <2160>;
@@ -153,16 +154,11 @@
 		bias-disable;
 	};
 
-	/*
-	 * The touch controller's reset, active low. The bootloader pulses it
-	 * and leaves it high; s6sy761 has no reset handling, so keep it high.
-	 */
 	touch_reset_n: touch-reset-n-state {
 		pins = "gpio104";
 		function = "gpio";
 		drive-strength = <8>;
 		bias-disable;
-		output-high;
 	};
 };
 
