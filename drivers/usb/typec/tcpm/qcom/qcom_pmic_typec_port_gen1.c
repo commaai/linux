@@ -368,8 +368,25 @@ out:
 static int gen1_typec_set_polarity(struct tcpc_dev *tcpc,
 				   enum typec_cc_polarity polarity)
 {
-	/* USB PHY orientation is handled outside this PMIC Type-C block. */
-	return 0;
+	struct pmic_typec *tcpm = tcpc_to_tcpm(tcpc);
+	struct gen1_typec_port *port = tcpm->pmic_typec_port;
+	unsigned int status4;
+	int ret;
+
+	/*
+	 * USB PHY orientation is handled outside this PMIC Type-C block. But
+	 * this is called at the attach: stop toggling as a sink, so that Rd
+	 * stays when VBUS goes away.
+	 */
+	mutex_lock(&port->lock);
+	ret = regmap_read(port->regmap, port->base +
+			  TYPEC_STATUS_4_REG, &status4);
+	if (!ret && (status4 & CC_ATTACHED) &&
+	    !(status4 & UFP_DFP_MODE_STATUS))
+		ret = gen1_typec_set_power_role(port, UFP_EN_CMD);
+	mutex_unlock(&port->lock);
+
+	return ret;
 }
 
 static int gen1_typec_set_vconn(struct tcpc_dev *tcpc, bool on)
