@@ -109,10 +109,10 @@ static int pm8941_reboot_notify(struct notifier_block *nb,
 			error);
 
 	/*
-	 * Updates of PON_PS_HOLD_ENABLE requires 3 sleep cycles between
-	 * writes.
+	 * Updates of PON_PS_HOLD_ENABLE require 10 sleep clock cycles between
+	 * writes, and the clock can be 50 % off.
 	 */
-	usleep_range(100, 1000);
+	usleep_range(500, 1000);
 
 	switch (code) {
 	case SYS_HALT:
