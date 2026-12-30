@@ -830,12 +830,15 @@
 	/* No USB 3 PHY: clock the PIPE interface from UTMI */
 	qcom,select-utmi-as-pipe-clk;
 
+	assigned-clock-rates = <19200000>, <66666667>;
+
 	status = "okay";
 };
 
 &usb_2_dwc3 {
 	dr_mode = "host";
 	maximum-speed = "high-speed";
+	snps,disable-clk-gating;
 
 	/* Drop the unused USB 3 PHY */
 	phys = <&usb_2_hsphy>;
@@ -846,6 +849,8 @@
 	vdd-supply = <&vdd_qusb_hs0>;
 	vdda-pll-supply = <&vdda_qusb_hs0_1p8>;
 	vdda-phy-dpdm-supply = <&vdda_qusb_hs0_3p1>;
+
+	qcom,bias-ctrl-value = <0x28>;
 
 	status = "okay";
 };
