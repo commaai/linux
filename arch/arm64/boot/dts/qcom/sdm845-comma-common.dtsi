@@ -464,6 +464,13 @@
 	};
 };
 
+/* The SoC file has the value of the chip's first version */
+&gmu_opp_table {
+	opp-400000000 {
+		opp-hz = /bits/ 64 <500000000>;
+	};
+};
+
 &gpu_bottom_alert0 {
 	temperature = <105000>;
 };
