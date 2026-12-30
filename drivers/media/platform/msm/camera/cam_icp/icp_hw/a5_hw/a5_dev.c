@@ -84,7 +84,7 @@ static bool cam_a5_cpas_cb(uint32_t client_handle, void *userdata,
 	return error_handled;
 }
 
-int cam_a5_register_cpas(struct cam_hw_soc_info *soc_info,
+static int cam_a5_register_cpas(struct cam_hw_soc_info *soc_info,
 			struct cam_a5_device_core_info *core_info,
 			uint32_t hw_idx)
 {
@@ -107,7 +107,7 @@ int cam_a5_register_cpas(struct cam_hw_soc_info *soc_info,
 	return rc;
 }
 
-int cam_a5_probe(struct platform_device *pdev)
+static int cam_a5_probe(struct platform_device *pdev)
 {
 	int rc = 0;
 	struct cam_hw_info *a5_dev = NULL;
@@ -219,17 +219,10 @@ static struct platform_driver cam_a5_driver = {
 	},
 };
 
-static int __init cam_a5_init_module(void)
+int cam_a5_init_module(void)
 {
 	return platform_driver_register(&cam_a5_driver);
 }
 
-static void __exit cam_a5_exit_module(void)
-{
-	platform_driver_unregister(&cam_a5_driver);
-}
-
-module_init(cam_a5_init_module);
-module_exit(cam_a5_exit_module);
 MODULE_DESCRIPTION("CAM A5 driver");
 MODULE_LICENSE("GPL v2");

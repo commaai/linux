@@ -1,26 +1,17 @@
 # Spectra camera driver
 
 The downstream Qualcomm Spectra (CAMSS v170) camera stack, ported to mainline
-and built as one out-of-tree module, `spectra_camera.ko`. It provides the
+and built as one module, `spectra_camera.ko`. It provides the
 request-manager, sync, sensor, ISP (IFE) and ICP ABI that openpilot's camerad
 uses. Mainline CAMSS can only capture RAW, so this driver stays until mainline
 has an ISP.
 
-agnos-builder's `build_kernel.sh` builds it. Only the objects listed in `Kbuild`
-are built, which leaves out every block openpilot's camerad never opens.
+Only the objects listed in `Makefile` are built, which leaves out every block
+openpilot's camerad never opens.
 
 - `spectra_module.c` registers the components in dependency order. Like the
   built-in driver of the 4.9 kernel, the module can't be unloaded.
-- The headers for userspace are in `include/uapi/media`. `build_kernel.sh`
-  copies them to `uapi/` here and installs them as they are, so they have to
-  look like `headers_install` output.
-- The device tree nodes live in agnos-builder's
-  `kernel/dts/sdm845-comma-spectra.dtsi`.
-- `CONFIG_GPIO_SHARED` must stay off, because Spectra arbitrates its shared
-  sensor GPIOs itself. The patch "gpio: allow disabling automatic shared GPIO
-  ownership" makes it selectable.
-- `CONFIG_VIDEO_QCOM_CAMSS=m` is only there because it selects
-  `VIDEO_V4L2_SUBDEV_API`, a hidden option that out-of-tree modules can't
-  select. Without it Spectra's subdevices get no `/dev/v4l-subdev*` nodes. The
-  CAMSS module itself never loads.
+- The headers for userspace are in `include/uapi/media`.
+- The device tree nodes are in
+  `arch/arm64/boot/dts/qcom/sdm845-comma-spectra.dtsi`.
 - The ICP loads `CAMERA_ICP.elf` through the firmware loader.

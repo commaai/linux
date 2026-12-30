@@ -853,13 +853,13 @@ static int cam_sync_close(struct file *filep)
 	return rc;
 }
 
-int cam_sync_subscribe_event(struct v4l2_fh *fh,
+static int cam_sync_subscribe_event(struct v4l2_fh *fh,
 		const struct v4l2_event_subscription *sub)
 {
 	return v4l2_event_subscribe(fh, sub, CAM_SYNC_MAX_V4L2_EVENTS, NULL);
 }
 
-int cam_sync_unsubscribe_event(struct v4l2_fh *fh,
+static int cam_sync_unsubscribe_event(struct v4l2_fh *fh,
 		const struct v4l2_event_subscription *sub)
 {
 	return v4l2_event_unsubscribe(fh, sub);
@@ -894,7 +894,7 @@ static int cam_sync_media_controller_init(struct sync_device *sync_dev,
 		return -ENOMEM;
 
 	media_device_init(sync_dev->v4l2_dev.mdev);
-	strlcpy(sync_dev->v4l2_dev.mdev->model, CAM_SYNC_DEVICE_NAME,
+	strscpy(sync_dev->v4l2_dev.mdev->model, CAM_SYNC_DEVICE_NAME,
 			sizeof(sync_dev->v4l2_dev.mdev->model));
 	sync_dev->v4l2_dev.mdev->dev = &(pdev->dev);
 
@@ -954,13 +954,8 @@ static int cam_sync_create_debugfs(void)
 		return -ENOMEM;
 	}
 
-	if (!debugfs_create_bool("trigger_cb_without_switch",
-		0644, sync_dev->dentry,
-		&trigger_cb_without_switch)) {
-		CAM_ERR(CAM_SYNC,
-			"failed to create trigger_cb_without_switch entry");
-		return -ENOMEM;
-	}
+	debugfs_create_bool("trigger_cb_without_switch", 0644,
+		sync_dev->dentry, &trigger_cb_without_switch);
 
 	return 0;
 }
@@ -996,18 +991,21 @@ static int cam_sync_probe(struct platform_device *pdev)
 	if (rc < 0)
 		goto register_fail;
 
-	strlcpy(sync_dev->vdev->name, CAM_SYNC_NAME,
+	strscpy(sync_dev->vdev->name, CAM_SYNC_NAME,
 				sizeof(sync_dev->vdev->name));
 	sync_dev->vdev->release  = video_device_release;
 	sync_dev->vdev->fops     = &cam_sync_v4l2_fops;
 	sync_dev->vdev->ioctl_ops = &g_cam_sync_ioctl_ops;
 	sync_dev->vdev->minor     = -1;
-	sync_dev->vdev->vfl_type  = VFL_TYPE_GRABBER;
-	rc = video_register_device(sync_dev->vdev,
-		VFL_TYPE_GRABBER, -1);
-	if (rc < 0)
-		goto v4l2_fail;
-
+	sync_dev->vdev->vfl_type  = VFL_TYPE_VIDEO;
+	/*
+	 * video_register_device() WARNs and fails (-EINVAL) when
+	 * device_caps is 0 (mandatory since ~5.0). Without this cam_sync_probe
+	 * faults here, the cam_sync video node never appears, and camerad's
+	 * open("/dev/v4l/by-path/platform-cam_sync-video-index0") asserts. Same
+	 * fix as the cam-req-mgr node.
+	 */
+	sync_dev->vdev->device_caps = V4L2_CAP_VIDEO_CAPTURE | V4L2_CAP_STREAMING;
 	cam_sync_init_entity(sync_dev);
 	video_set_drvdata(sync_dev->vdev, sync_dev);
 	memset(&sync_dev->sync_table, 0, sizeof(sync_dev->sync_table));
@@ -1021,7 +1019,7 @@ static int cam_sync_probe(struct platform_device *pdev)
 	set_bit(0, sync_dev->bitmap);
 
 	sync_dev->work_queue = alloc_workqueue(CAM_SYNC_WORKQUEUE_NAME,
-		WQ_HIGHPRI | WQ_SYSFS, 1);
+		WQ_PERCPU | WQ_HIGHPRI | WQ_SYSFS, 1);
 
 	if (!sync_dev->work_queue) {
 		CAM_ERR(CAM_SYNC,
@@ -1033,9 +1031,18 @@ static int cam_sync_probe(struct platform_device *pdev)
 	trigger_cb_without_switch = false;
 	cam_sync_create_debugfs();
 
+	/* Userspace can open and close the node as soon as it is published. */
+	rc = video_register_device(sync_dev->vdev, VFL_TYPE_VIDEO, -1);
+	if (rc < 0) {
+		debugfs_remove_recursive(sync_dev->dentry);
+		destroy_workqueue(sync_dev->work_queue);
+		goto v4l2_fail;
+	}
+
 	return rc;
 
 v4l2_fail:
+	media_entity_cleanup(&sync_dev->vdev->entity);
 	v4l2_device_unregister(sync_dev->vdev->v4l2_dev);
 register_fail:
 	cam_sync_media_controller_cleanup(sync_dev);
@@ -1044,10 +1051,11 @@ mcinit_fail:
 vdev_fail:
 	mutex_destroy(&sync_dev->table_lock);
 	kfree(sync_dev);
+	sync_dev = NULL;
 	return rc;
 }
 
-static int cam_sync_remove(struct platform_device *pdev)
+static void cam_sync_remove(struct platform_device *pdev)
 {
 	v4l2_device_unregister(sync_dev->vdev->v4l2_dev);
 	cam_sync_media_controller_cleanup(sync_dev);
@@ -1056,8 +1064,6 @@ static int cam_sync_remove(struct platform_device *pdev)
 	sync_dev->dentry = NULL;
 	kfree(sync_dev);
 	sync_dev = NULL;
-
-	return 0;
 }
 
 static struct platform_device cam_sync_device = {
@@ -1075,7 +1081,7 @@ static struct platform_driver cam_sync_driver = {
 	},
 };
 
-static int __init cam_sync_init(void)
+int cam_sync_init(void)
 {
 	int rc;
 
@@ -1086,18 +1092,5 @@ static int __init cam_sync_init(void)
 	return platform_driver_register(&cam_sync_driver);
 }
 
-static void __exit cam_sync_exit(void)
-{
-	int idx;
-
-	for (idx = 0; idx < CAM_SYNC_MAX_OBJS; idx++)
-		spin_lock_init(&sync_dev->row_spinlocks[idx]);
-	platform_driver_unregister(&cam_sync_driver);
-	platform_device_unregister(&cam_sync_device);
-	kfree(sync_dev);
-}
-
-module_init(cam_sync_init);
-module_exit(cam_sync_exit);
 MODULE_DESCRIPTION("Camera sync driver");
 MODULE_LICENSE("GPL v2");
