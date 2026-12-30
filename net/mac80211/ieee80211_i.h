@@ -1543,6 +1543,9 @@ struct ieee80211_local {
 	/* device is during a HW reconfig */
 	bool in_reconfig;
 
+	/* a restart was requested, and nothing has started the device since */
+	bool restart_pending;
+
 	/* reconfiguration failed ... suppress some warnings etc. */
 	bool reconfig_failure;
 

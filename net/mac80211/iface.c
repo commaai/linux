@@ -1503,6 +1503,14 @@ int ieee80211_do_open(struct wireless_dev *wdev, bool coming_up)
 		/* here we can consider everything in good order (again) */
 		local->reconfig_failure = false;
 
+		/* this start does what a restart asked for so far would do */
+		local->restart_pending = false;
+		local->in_reconfig = false;
+		ieee80211_wake_queues_by_reason(&local->hw,
+						IEEE80211_MAX_QUEUE_MAP,
+						IEEE80211_QUEUE_STOP_REASON_SUSPEND,
+						false);
+
 		res = drv_start(local);
 		if (res) {
 			/*

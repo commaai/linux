@@ -1582,6 +1582,8 @@ static int ath10k_snoc_modem_notify(struct notifier_block *nb, unsigned long act
 			   !notify_data->crashed);
 		mutex_unlock(&ar_snoc->modem_lock);
 
+		/* The next FW_READY asks for it */
+		clear_bit(ATH10K_FLAG_RECOVERY_WAITS, &ar->dev_flags);
 		set_bit(ATH10K_FLAG_CRASH_FLUSH, &ar->dev_flags);
 		if (!notify_data->crashed &&
 		    test_bit(ATH10K_SNOC_FLAG_REGISTERED, &ar_snoc->flags))

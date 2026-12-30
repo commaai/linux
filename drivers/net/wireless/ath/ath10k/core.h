@@ -854,6 +854,9 @@ enum ath10k_dev_flags {
 	 */
 	ATH10K_FLAG_CRASH_FLUSH,
 
+	/* A recovery was asked for while another one was running */
+	ATH10K_FLAG_RECOVERY_WAITS,
+
 	/* Use Raw mode instead of native WiFi Tx/Rx encap mode.
 	 * Raw mode supports both hardware and software crypto. Native WiFi only
 	 * supports hardware crypto.

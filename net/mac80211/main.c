@@ -483,6 +483,21 @@ static void ieee80211_restart_work(struct work_struct *work)
 	rtnl_lock();
 	/* we might do interface manipulations, so need both */
 	wiphy_lock(local->hw.wiphy);
+
+	/* the last interface went down and up since */
+	if (!local->restart_pending) {
+		wiphy_unlock(local->hw.wiphy);
+		rtnl_unlock();
+		return;
+	}
+	local->restart_pending = false;
+
+	/* again, the end of a previous reconfig may have undone it */
+	ieee80211_stop_queues_by_reason(&local->hw, IEEE80211_MAX_QUEUE_MAP,
+					IEEE80211_QUEUE_STOP_REASON_SUSPEND,
+					false);
+	local->in_reconfig = true;
+
 	wiphy_work_flush(local->hw.wiphy, NULL);
 
 	WARN(test_bit(SCAN_HW_SCANNING, &local->scanning),
@@ -552,6 +567,7 @@ void ieee80211_restart_hw(struct ieee80211_hw *hw)
 	 * or driver callbacks while this is in progress.
 	 */
 	local->in_reconfig = true;
+	local->restart_pending = true;
 	barrier();
 
 	queue_work(system_freezable_wq, &local->restart_work);

@@ -5209,6 +5209,17 @@ int ath10k_mac_rfkill_enable_radio(struct ath10k *ar, bool enable)
 	return 0;
 }
 
+/* The device is off. If a restart stayed pending, no later crash would get one */
+static void ath10k_forget_recovery(struct ath10k *ar)
+{
+	complete(&ar->driver_recovery);
+	disable_work_sync(&ar->recovery_check_work);
+	cancel_work_sync(&ar->restart_work);
+	atomic_set(&ar->fail_cont_count, 0);
+	atomic_set(&ar->pending_recovery, 0);
+	enable_work(&ar->recovery_check_work);
+}
+
 static int ath10k_start(struct ieee80211_hw *hw)
 {
 	struct ath10k *ar = hw->priv;
@@ -5420,6 +5431,9 @@ err_power_down:
 
 err_off:
 	ar->state = ATH10K_STATE_OFF;
+	mutex_unlock(&ar->conf_mutex);
+	ath10k_forget_recovery(ar);
+	return ret;
 
 err:
 	mutex_unlock(&ar->conf_mutex);
@@ -5458,8 +5472,7 @@ static void ath10k_stop(struct ieee80211_hw *hw, bool suspend)
 
 	cancel_work_sync(&ar->set_coverage_class_work);
 	cancel_delayed_work_sync(&ar->scan.timeout);
-	cancel_work_sync(&ar->restart_work);
-	cancel_work_sync(&ar->recovery_check_work);
+	ath10k_forget_recovery(ar);
 }
 
 static int ath10k_config_ps(struct ath10k *ar)
@@ -8206,6 +8219,12 @@ static void ath10k_reconfig_complete(struct ieee80211_hw *hw,
 		complete(&ar->driver_recovery);
 		atomic_set(&ar->fail_cont_count, 0);
 		atomic_set(&ar->pending_recovery, 0);
+
+		/* It crashed again since it was started */
+		smp_mb();
+		if (test_bit(ATH10K_FLAG_RECOVERY_WAITS, &ar->dev_flags) &&
+		    test_bit(ATH10K_FLAG_CRASH_FLUSH, &ar->dev_flags))
+			ath10k_core_start_recovery(ar);
 
 		if (ar->hw_params.hw_restart_disconnect) {
 			list_for_each_entry(arvif, &ar->arvifs, list) {

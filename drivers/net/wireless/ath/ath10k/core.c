@@ -2508,6 +2508,10 @@ static void ath10k_core_recovery_check_work(struct work_struct *work)
 
 	ath10k_dbg(ar, ATH10K_DBG_BOOT, "total recovery count: %d", ++ar->recovery_count);
 
+	/* If this one is dropped, ath10k_reconfig_complete() asks again */
+	set_bit(ATH10K_FLAG_RECOVERY_WAITS, &ar->dev_flags);
+	smp_mb__after_atomic();
+
 	if (atomic_read(&ar->pending_recovery)) {
 		/* Sometimes it happened another recovery work before the previous one
 		 * completed, then the second recovery work will destroy the previous
@@ -2527,6 +2531,7 @@ static void ath10k_core_recovery_check_work(struct work_struct *work)
 		return;
 	}
 
+	clear_bit(ATH10K_FLAG_RECOVERY_WAITS, &ar->dev_flags);
 	atomic_inc(&ar->pending_recovery);
 	queue_work(ar->workqueue, &ar->restart_work);
 }
@@ -2600,6 +2605,14 @@ static void ath10k_core_restart(struct work_struct *work)
 	cancel_work_sync(&ar->set_coverage_class_work);
 
 	mutex_lock(&ar->conf_mutex);
+
+	/* It was started while this waited, so there's nothing to restart */
+	if (!test_bit(ATH10K_FLAG_CRASH_FLUSH, &ar->dev_flags)) {
+		ieee80211_wake_queues(ar->hw);
+		atomic_set(&ar->pending_recovery, 0);
+		mutex_unlock(&ar->conf_mutex);
+		return;
+	}
 
 	switch (ar->state) {
 	case ATH10K_STATE_ON:
@@ -2984,6 +2997,7 @@ int ath10k_core_start(struct ath10k *ar, enum ath10k_firmware_mode mode,
 	lockdep_assert_held(&ar->conf_mutex);
 
 	clear_bit(ATH10K_FLAG_CRASH_FLUSH, &ar->dev_flags);
+	clear_bit(ATH10K_FLAG_RECOVERY_WAITS, &ar->dev_flags);
 
 	ar->running_fw = fw;
 
