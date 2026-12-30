@@ -178,19 +178,24 @@ static irqreturn_t s6sy761_irq_handler(int irq, void *dev)
 {
 	struct s6sy761_data *sdata = dev;
 	u8 event[S6SY761_EVENT_SIZE];
+	bool touch;
 	int ret;
 
-	/* one at a time, the interrupt stays active until the queue is empty */
-	ret = i2c_smbus_read_i2c_block_data(sdata->client,
-					    S6SY761_READ_ONE_EVENT,
-					    S6SY761_EVENT_SIZE, event);
-	if (ret < 0) {
-		dev_err(&sdata->client->dev, "failed to read events\n");
-		return IRQ_HANDLED;
-	}
+	/* one at a time. More may wait after a touch without the interrupt */
+	do {
+		ret = i2c_smbus_read_i2c_block_data(sdata->client,
+						    S6SY761_READ_ONE_EVENT,
+						    S6SY761_EVENT_SIZE, event);
+		if (ret < 0) {
+			dev_err(&sdata->client->dev, "failed to read events\n");
+			return IRQ_HANDLED;
+		}
 
-	if ((event[0] & S6SY761_MASK_EID) == S6SY761_EVENT_ID_COORDINATE)
-		s6sy761_handle_coordinates(sdata, event);
+		touch = (event[0] & S6SY761_MASK_TID) &&
+			(event[0] & S6SY761_MASK_EID) == S6SY761_EVENT_ID_COORDINATE;
+		if (touch)
+			s6sy761_handle_coordinates(sdata, event);
+	} while (touch);
 
 	return IRQ_HANDLED;
 }
