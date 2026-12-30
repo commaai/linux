@@ -8947,6 +8947,12 @@ void ieee80211_sta_connection_lost(struct ieee80211_sub_if_data *sdata,
 {
 	u8 frame_buf[IEEE80211_DEAUTH_FRAME_LEN];
 
+	/* It doesn't answer: forget it, or the next join tries it first */
+	if (reason == WLAN_REASON_DISASSOC_DUE_TO_INACTIVITY &&
+	    sdata->deflink.conf->bss)
+		cfg80211_unlink_bss(sdata->local->hw.wiphy,
+				    sdata->deflink.conf->bss);
+
 	ieee80211_set_disassoc(sdata, IEEE80211_STYPE_DEAUTH, reason,
 			       tx, frame_buf);
 
