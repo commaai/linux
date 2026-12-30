@@ -307,7 +307,7 @@
 				iova-mem-region-firmware {
 					iova-region-name = "firmware";
 					iova-region-start = <0x0>;
-					iova-region-len = <0x400000>;
+					iova-region-len = <0x500000>;
 					iova-region-id = <0x0>;
 				};
 
