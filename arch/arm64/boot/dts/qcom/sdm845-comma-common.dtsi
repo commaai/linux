@@ -777,6 +777,8 @@
 
 	snps,disable-clk-gating;
 	xhci-missing-cas-quirk;
+	/* the eGPU waits for one small transfer after another, the default of 40 us slows that down */
+	imod-interval-ns = <10000>;
 
 	dr_mode = "otg";
 	usb-role-switch;
