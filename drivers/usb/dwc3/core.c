@@ -1095,6 +1095,10 @@ static void dwc3_core_setup_global_control(struct dwc3 *dwc)
 	else
 		reg &= ~DWC3_GCTL_DISSCRAMBLE;
 
+	/* The RAM clock can get stuck when entering low power modes */
+	if (device_property_read_bool(dwc->dev, "snps,disable-clk-gating"))
+		reg |= DWC3_GCTL_DSBLCLKGTNG;
+
 	if (dwc->u2exit_lfps_quirk)
 		reg |= DWC3_GCTL_U2EXIT_LFPS;
 
@@ -1428,6 +1432,13 @@ int dwc3_core_init(struct dwc3 *dwc)
 	if (DWC3_VER_IS_WITHIN(DWC3, 310A, ANY)) {
 		reg = dwc3_readl(dwc, DWC3_GUCTL2);
 		reg |= DWC3_GUCTL2_RST_ACTBITLATER;
+		dwc3_writel(dwc, DWC3_GUCTL2, reg);
+	}
+
+	/* Evict bulk endpoints from the endpoint cache after flow control */
+	if (DWC3_VER_IS(DWC3, 300A)) {
+		reg = dwc3_readl(dwc, DWC3_GUCTL2);
+		reg |= DWC3_GUCTL2_ENABLE_EP_CACHE_EVICT;
 		dwc3_writel(dwc, DWC3_GUCTL2, reg);
 	}
 
