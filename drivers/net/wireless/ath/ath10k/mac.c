@@ -630,6 +630,26 @@ chan_to_phymode(const struct cfg80211_chan_def *chandef)
 	return phymode;
 }
 
+/* The WCN3990 firmware leaves VHT if a VHT access point gets an HT phymode. By
+ * the peer's width, as the channel can be the one before or after a change.
+ */
+static enum wmi_phy_mode
+ath10k_mac_peer_phymode(struct ath10k_vif *arvif, struct ieee80211_sta *sta,
+			const struct cfg80211_chan_def *def, u32 bw)
+{
+	if (!QCA_REV_WCN3990(arvif->ar) || arvif->vdev_type != WMI_VDEV_TYPE_STA ||
+	    def->chan->band != NL80211_BAND_5GHZ || !sta->deflink.ht_cap.ht_supported)
+		return chan_to_phymode(def);
+
+	if (!sta->deflink.vht_cap.vht_supported)
+		return bw == WMI_PEER_CHWIDTH_20MHZ ? MODE_11NA_HT20 : MODE_11NA_HT40;
+
+	if (bw == WMI_PEER_CHWIDTH_20MHZ)
+		return MODE_11AC_VHT20;
+
+	return bw == WMI_PEER_CHWIDTH_40MHZ ? MODE_11AC_VHT40 : MODE_11AC_VHT80;
+}
+
 static u8 ath10k_parse_mpdudensity(u8 mpdudensity)
 {
 /*
@@ -6803,7 +6823,7 @@ static void ath10k_sta_rc_update_wk(struct work_struct *wk)
 	if (changed & IEEE80211_RC_BW_CHANGED) {
 		enum wmi_phy_mode mode;
 
-		mode = chan_to_phymode(&def);
+		mode = ath10k_mac_peer_phymode(arvif, sta, &def, bw);
 		ath10k_dbg(ar, ATH10K_DBG_STA, "mac update sta %pM peer bw %d phymode %d\n",
 			   sta->addr, bw, mode);
 
@@ -8763,6 +8783,41 @@ ath10k_mac_update_rx_channel(struct ath10k *ar,
 	rcu_read_unlock();
 }
 
+/* After a restart the firmware wants the phymode first, then the width, and
+ * both before the vdev is up.
+ */
+static void ath10k_mac_update_ap_peer(struct ath10k_vif *arvif,
+				      const struct cfg80211_chan_def *def)
+{
+	struct ath10k *ar = arvif->ar;
+	enum wmi_phy_mode mode = MODE_UNKNOWN;
+	u32 bw = WMI_PEER_CHWIDTH_20MHZ;
+	struct ieee80211_sta *sta;
+	int ret;
+
+	if (def->width == NL80211_CHAN_WIDTH_40)
+		bw = WMI_PEER_CHWIDTH_40MHZ;
+	else if (def->width == NL80211_CHAN_WIDTH_80)
+		bw = WMI_PEER_CHWIDTH_80MHZ;
+
+	rcu_read_lock();
+	sta = ieee80211_find_sta(arvif->vif, arvif->bssid);
+	if (sta)
+		mode = ath10k_mac_peer_phymode(arvif, sta, def, bw);
+	rcu_read_unlock();
+	if (!sta)
+		return;
+
+	ret = ath10k_wmi_peer_set_param(ar, arvif->vdev_id, arvif->bssid,
+					ar->wmi.peer_param->phymode, mode);
+	if (!ret)
+		ret = ath10k_wmi_peer_set_param(ar, arvif->vdev_id, arvif->bssid,
+						ar->wmi.peer_param->chan_width, bw);
+	if (ret)
+		ath10k_warn(ar, "failed to update the AP's width on vdev %d: %d\n",
+			    arvif->vdev_id, ret);
+}
+
 static void
 ath10k_mac_update_vif_chan(struct ath10k *ar,
 			   struct ieee80211_vif_chanctx_switch *vifs,
@@ -8795,6 +8850,11 @@ ath10k_mac_update_vif_chan(struct ath10k *ar,
 			continue;
 
 		if (WARN_ON(!arvif->is_up))
+			continue;
+
+		/* The restart does it in the firmware, and there's a peer */
+		if (QCA_REV_WCN3990(ar) &&
+		    arvif->vdev_type == WMI_VDEV_TYPE_STA)
 			continue;
 
 		ret = ath10k_wmi_vdev_down(ar, arvif->vdev_id);
@@ -8838,6 +8898,10 @@ ath10k_mac_update_vif_chan(struct ath10k *ar,
 				    arvif->vdev_id, ret);
 			continue;
 		}
+
+		if (QCA_REV_WCN3990(ar) &&
+		    arvif->vdev_type == WMI_VDEV_TYPE_STA)
+			ath10k_mac_update_ap_peer(arvif, &vifs[i].new_ctx->def);
 
 		ret = ath10k_wmi_vdev_up(arvif->ar, arvif->vdev_id, arvif->aid,
 					 arvif->bssid);
