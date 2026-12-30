@@ -241,6 +241,36 @@ static ssize_t max_brightness_show(struct device *dev,
 }
 static DEVICE_ATTR_RO(max_brightness);
 
+static ssize_t max_brightness_percent_show(struct device *dev,
+		struct device_attribute *attr, char *buf)
+{
+	struct backlight_device *bd = to_backlight_device(dev);
+
+	return sysfs_emit(buf, "%u\n", bd->max_brightness_percent);
+}
+
+static ssize_t max_brightness_percent_store(struct device *dev,
+		struct device_attribute *attr, const char *buf, size_t count)
+{
+	struct backlight_device *bd = to_backlight_device(dev);
+	unsigned int percent;
+	int rc;
+
+	rc = kstrtouint(buf, 10, &percent);
+	if (rc)
+		return rc;
+	if (percent < 30 || percent > 100)
+		return -EINVAL;
+
+	mutex_lock(&bd->ops_lock);
+	bd->max_brightness_percent = percent;
+	rc = backlight_update_status(bd);
+	mutex_unlock(&bd->ops_lock);
+
+	return rc ? rc : count;
+}
+static DEVICE_ATTR_RW(max_brightness_percent);
+
 static ssize_t actual_brightness_show(struct device *dev,
 		struct device_attribute *attr, char *buf)
 {
@@ -317,6 +347,7 @@ static struct attribute *bl_device_attrs[] = {
 	&dev_attr_brightness.attr,
 	&dev_attr_actual_brightness.attr,
 	&dev_attr_max_brightness.attr,
+	&dev_attr_max_brightness_percent.attr,
 	&dev_attr_scale.attr,
 	&dev_attr_type.attr,
 	NULL,
@@ -383,6 +414,7 @@ struct backlight_device *backlight_device_register(const char *name,
 	new_bd->dev.release = bl_device_release;
 	dev_set_name(&new_bd->dev, "%s", name);
 	dev_set_drvdata(&new_bd->dev, devdata);
+	new_bd->max_brightness_percent = 100;
 
 	/* Set default properties */
 	if (props) {

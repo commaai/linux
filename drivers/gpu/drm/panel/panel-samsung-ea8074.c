@@ -320,7 +320,7 @@ static int samsung_ea8074_bl_update_status(struct backlight_device *bl)
 	struct samsung_ea8074 *ctx = bl_get_data(bl);
 	/* Brightness zero is a dimming level, not an explicit blank request. */
 	bool blanked = backlight_is_blank(bl);
-	u16 brightness = blanked ? 0 : bl->props.brightness;
+	u16 brightness = backlight_get_brightness(bl);
 	unsigned long mode_flags;
 	int display_ret;
 	int ret = 0;
