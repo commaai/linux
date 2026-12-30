@@ -249,6 +249,11 @@ struct backlight_device {
 	struct backlight_properties props;
 
 	/**
+	 * @max_brightness_percent: Limits what the driver gets, not props.brightness
+	 */
+	unsigned int max_brightness_percent;
+
+	/**
 	 * @update_lock: The lock used when calling the update_status() operation.
 	 *
 	 * update_lock is an internal backlight lock that serialise access
@@ -371,7 +376,8 @@ static inline int backlight_get_brightness(const struct backlight_device *bd)
 	if (backlight_is_blank(bd))
 		return 0;
 	else
-		return bd->props.brightness;
+		return min(bd->props.brightness, bd->props.max_brightness *
+			   (int)bd->max_brightness_percent / 100);
 }
 
 struct backlight_device *
