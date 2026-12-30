@@ -696,7 +696,7 @@ static int cam_req_mgr_probe(struct platform_device *pdev)
 		g_cam_req_mgr_timer_cachep = kmem_cache_create("crm_timer",
 			sizeof(struct cam_req_mgr_timer), 64,
 			SLAB_CONSISTENCY_CHECKS | SLAB_RED_ZONE |
-			SLAB_POISON | SLAB_STORE_USER, NULL);
+			SLAB_POISON, NULL);
 		if (!g_cam_req_mgr_timer_cachep) {
 			CAM_ERR(CAM_CRM,
 				"Failed to create kmem_cache for crm_timer");
