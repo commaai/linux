@@ -2193,6 +2193,12 @@ static int cam_ife_mgr_start_hw(void *hw_mgr_priv, void *start_hw_args)
 
 start_only:
 
+	/* After two frame starts in a row only a reset gets RDI going again */
+	if (start_isp->start_only && ctx->is_rdi_only_context)
+		for (i = 0; i < ctx->num_base; i++)
+			cam_ife_mgr_reset_vfe_hw(&g_ife_hw_mgr,
+				ctx->base[i].idx);
+
 	CAM_DBG(CAM_ISP, "start cdm interface");
 	rc = cam_cdm_stream_on(ctx->cdm_handle);
 	if (rc) {

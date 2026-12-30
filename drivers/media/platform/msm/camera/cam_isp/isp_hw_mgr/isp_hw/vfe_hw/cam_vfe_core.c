@@ -361,6 +361,7 @@ int cam_vfe_reset(void *hw_priv, void *reset_core_args, uint32_t arg_size)
 	struct cam_hw_info                *vfe_hw  = hw_priv;
 	struct cam_hw_soc_info            *soc_info = NULL;
 	struct cam_vfe_hw_core_info       *core_info = NULL;
+	uint32_t irq_mask;
 	int rc;
 
 	CAM_DBG(CAM_ISP, "Enter");
@@ -378,6 +379,7 @@ int cam_vfe_reset(void *hw_priv, void *reset_core_args, uint32_t arg_size)
 		vfe_hw->soc_info.reg_map[VFE_CORE_BASE_IDX].mem_base;
 	core_info->irq_payload.core_info = core_info;
 	core_info->irq_payload.reset_complete = &vfe_hw->hw_complete;
+	irq_mask = cam_io_r_mb(core_info->irq_payload.mem_base + 0x5C);
 
 	core_info->irq_handle = cam_irq_controller_subscribe_irq(
 		core_info->vfe_irq_controller, CAM_IRQ_PRIORITY_0,
@@ -405,6 +407,10 @@ int cam_vfe_reset(void *hw_priv, void *reset_core_args, uint32_t arg_size)
 		core_info->vfe_irq_controller, core_info->irq_handle);
 	if (rc)
 		CAM_ERR(CAM_ISP, "Error! Unsubscribe failed");
+
+	/* The reset masked the bus interrupt, only the init enables it */
+	if (*(uint32_t *)reset_core_args == CAM_VFE_HW_RESET_HW)
+		cam_io_w_mb(irq_mask, core_info->irq_payload.mem_base + 0x5C);
 
 	CAM_DBG(CAM_ISP, "Exit");
 	return rc;
