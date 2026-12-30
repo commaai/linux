@@ -144,13 +144,6 @@ static int qcom_wdt_restart(struct watchdog_device *wdd, unsigned long action,
 	return 0;
 }
 
-static int qcom_wdt_is_running(struct watchdog_device *wdd)
-{
-	struct qcom_wdt *wdt = to_qcom_wdt(wdd);
-
-	return (readl(wdt_addr(wdt, WDT_EN)) & QCOM_WDT_ENABLE);
-}
-
 static const struct watchdog_ops qcom_wdt_ops = {
 	.start		= qcom_wdt_start,
 	.stop		= qcom_wdt_stop,
@@ -320,7 +313,14 @@ static int qcom_wdt_probe(struct platform_device *pdev)
 				return ret;
 
 			wdt->wdd.info = &qcom_wdt_pt_info;
-			wdt->wdd.pretimeout = 1;
+			/*
+			 * Bark (panic) after 11 s. The bite doesn't reset the
+			 * SDM845, so it has to come after the hard lockup
+			 * detector's panic and reset (up to about 28 s): ping
+			 * every 2 s, bite after 32 s
+			 */
+			wdt->wdd.pretimeout = 21;
+			wdt->wdd.max_hw_heartbeat_ms = 4000;
 		}
 	}
 
@@ -335,27 +335,22 @@ static int qcom_wdt_probe(struct platform_device *pdev)
 		dev_err(dev, "failed to get the bootstatus, %d\n", ret);
 
 	/*
-	 * If 'timeout-sec' unspecified in devicetree, assume a 30 second
-	 * default, unless the max timeout is less than 30 seconds, then use
+	 * If 'timeout-sec' unspecified in devicetree, assume a 32 second
+	 * default, unless the max timeout is less than 32 seconds, then use
 	 * the max instead.
 	 */
-	wdt->wdd.timeout = min(wdt->wdd.max_timeout, 30U);
+	wdt->wdd.timeout = min(wdt->wdd.max_timeout, 32U);
 	watchdog_init_timeout(&wdt->wdd, 0, dev);
 
-	/*
-	 * If WDT is already running, call WDT start which
-	 * will stop the WDT, set timeouts as bootloader
-	 * might use different ones and set running bit
-	 * to inform the WDT subsystem to ping the WDT
-	 */
-	if (qcom_wdt_is_running(&wdt->wdd)) {
-		qcom_wdt_start(&wdt->wdd);
-		set_bit(WDOG_HW_RUNNING, &wdt->wdd.status);
-	}
+	/* Always on, pinged by the WDT subsystem */
+	qcom_wdt_start(&wdt->wdd);
+	set_bit(WDOG_HW_RUNNING, &wdt->wdd.status);
 
 	ret = devm_watchdog_register_device(dev, &wdt->wdd);
-	if (ret)
+	if (ret) {
+		qcom_wdt_stop(&wdt->wdd);
 		return ret;
+	}
 
 	platform_set_drvdata(pdev, wdt);
 	return 0;
