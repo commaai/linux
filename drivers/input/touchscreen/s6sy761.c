@@ -26,6 +26,7 @@
 #define S6SY761_READ_ONE_EVENT		0x60
 #define S6SY761_READ_ALL_EVENT		0x61
 #define S6SY761_CLEAR_EVENT_STACK	0x62
+#define S6SY761_NVM			0x85
 #define S6SY761_APPLICATION_MODE	0xe4
 
 /* events */
@@ -90,6 +91,11 @@
 #define S6SY761_PANEL_ID_SIZE		11
 #define S6SY761_TS_STATUS_SIZE		5
 #define S6SY761_MAX_FINGERS		10
+
+/* the panel's color calibration in the NVM, 15 half floats and a checksum */
+#define S6SY761_COLOR_CAL_OFFSET	0x20
+#define S6SY761_COLOR_CAL_SIZE		31
+#define S6SY761_COLOR_CAL_MAGIC		0xc0
 
 #define S6SY761_DEV_NAME	"s6sy761"
 
@@ -295,9 +301,42 @@ static ssize_t touch_count_show(struct device *dev,
 
 static DEVICE_ATTR_RO(touch_count);
 
+static ssize_t color_cal_show(struct device *dev,
+				struct device_attribute *attr, char *buf)
+{
+	struct s6sy761_data *sdata = dev_get_drvdata(dev);
+	u8 cmd[2] = { S6SY761_COLOR_CAL_OFFSET, S6SY761_COLOR_CAL_SIZE - 1 };
+	u8 data[S6SY761_COLOR_CAL_SIZE];
+	u8 sum = S6SY761_COLOR_CAL_MAGIC;
+	int i, ret;
+
+	ret = i2c_smbus_write_i2c_block_data(sdata->client, S6SY761_NVM,
+					     sizeof(cmd), cmd);
+	if (ret)
+		return ret;
+
+	msleep(50);
+
+	ret = i2c_smbus_read_i2c_block_data(sdata->client, S6SY761_NVM,
+					    sizeof(data), data);
+	if (ret != sizeof(data))
+		return ret < 0 ? ret : -EIO;
+
+	for (i = 0; i < sizeof(data) - 1; i++)
+		sum += data[i];
+	if (sum != data[i])
+		return -ENODATA;
+
+	memcpy(buf, data, sizeof(data));
+	return sizeof(data);
+}
+
+static DEVICE_ATTR_RO(color_cal);
+
 static struct attribute *s6sy761_sysfs_attrs[] = {
 	&dev_attr_devid.attr,
 	&dev_attr_touch_count.attr,
+	&dev_attr_color_cal.attr,
 	NULL
 };
 ATTRIBUTE_GROUPS(s6sy761_sysfs);
