@@ -852,5 +852,9 @@ out_post_unlock:
 		kfree(syncobjs_to_reset);
 	}
 
+	/* A signal while waiting for a lock: nothing is queued yet, do it again */
+	if (ret == -EINTR || ret == -ERESTARTSYS)
+		ret = -ERESTARTNOINTR;
+
 	return ret;
 }
