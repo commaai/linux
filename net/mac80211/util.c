@@ -3829,7 +3829,9 @@ again:
 	case NL80211_CHAN_WIDTH_40:
 		c->width = NL80211_CHAN_WIDTH_20;
 		c->center_freq1 = c->chan->center_freq;
-		if (conn->mode == IEEE80211_CONN_MODE_VHT)
+		/* on 2.4 GHz, VHT isn't tied to the width */
+		if (conn->mode == IEEE80211_CONN_MODE_VHT &&
+		    c->chan->band != NL80211_BAND_2GHZ)
 			conn->mode = IEEE80211_CONN_MODE_HT;
 		conn->bw_limit = IEEE80211_CONN_BW_LIMIT_20;
 		c->punctured = 0;

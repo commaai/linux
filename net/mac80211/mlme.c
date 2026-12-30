@@ -340,7 +340,7 @@ ieee80211_determine_ap_chan(struct ieee80211_sub_if_data *sdata,
 			return IEEE80211_CONN_MODE_HT;
 		no_vht = true;
 	} else if (sband->band == NL80211_BAND_2GHZ) {
-		no_vht = true;
+		no_vht = !sband->vht_cap.vht_supported;
 	} else if (!ieee80211_chandef_vht_oper(&sdata->local->hw,
 					       data->vht_cap_info,
 					       vht_oper, ht_oper,
@@ -1644,6 +1644,12 @@ static int ieee80211_config_bw(struct ieee80211_link_data *link,
 	ap_mode = ieee80211_determine_ap_chan(sdata, &ap_chan_data,
 					      &ap_chan_out);
 	link->u.mgd.conn.dbe_enabled = ap_chan_out.dbe_used;
+
+	/* VHT on 2.4 GHz is no standard, some frames may lack it. Same channel */
+	if (channel->band == NL80211_BAND_2GHZ &&
+	    link->u.mgd.conn.mode == IEEE80211_CONN_MODE_VHT &&
+	    ap_mode == IEEE80211_CONN_MODE_HT)
+		ap_mode = IEEE80211_CONN_MODE_VHT;
 
 	if (ap_mode != link->u.mgd.conn.mode) {
 		link_info(link,
@@ -6612,6 +6618,8 @@ ieee80211_determine_our_sta_mode(struct ieee80211_sub_if_data *sdata,
 	if (sband->band != NL80211_BAND_2GHZ) {
 		conn->mode = IEEE80211_CONN_MODE_VHT;
 		conn->bw_limit = IEEE80211_CONN_BW_LIMIT_160;
+	} else if (vht_cap.vht_supported) {
+		conn->mode = IEEE80211_CONN_MODE_VHT;
 	}
 
 	if (is_5ghz &&

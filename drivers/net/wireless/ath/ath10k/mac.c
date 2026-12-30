@@ -637,6 +637,10 @@ static enum wmi_phy_mode
 ath10k_mac_peer_phymode(struct ath10k_vif *arvif, struct ieee80211_sta *sta,
 			const struct cfg80211_chan_def *def, u32 bw)
 {
+	/* always 20 MHz there */
+	if (def->chan->band == NL80211_BAND_2GHZ && sta->deflink.vht_cap.vht_supported)
+		return MODE_11AC_VHT20_2G;
+
 	if (!QCA_REV_WCN3990(arvif->ar) || arvif->vdev_type != WMI_VDEV_TYPE_STA ||
 	    def->chan->band != NL80211_BAND_5GHZ || !sta->deflink.ht_cap.ht_supported)
 		return chan_to_phymode(def);
@@ -2795,9 +2799,9 @@ static void ath10k_peer_assoc_h_phymode(struct ath10k *ar,
 		if (sta->deflink.vht_cap.vht_supported &&
 		    !ath10k_peer_assoc_h_vht_masked(vht_mcs_mask)) {
 			if (sta->deflink.bandwidth == IEEE80211_STA_RX_BW_40)
-				phymode = MODE_11AC_VHT40;
+				phymode = MODE_11AC_VHT40_2G;
 			else
-				phymode = MODE_11AC_VHT20;
+				phymode = MODE_11AC_VHT20_2G;
 		} else if (sta->deflink.ht_cap.ht_supported &&
 			   !ath10k_peer_assoc_h_ht_masked(ht_mcs_mask)) {
 			if (sta->deflink.bandwidth == IEEE80211_STA_RX_BW_40)
@@ -5058,6 +5062,9 @@ static void ath10k_mac_setup_ht_vht_cap(struct ath10k *ar)
 		band->ht_cap.cap &= ~(IEEE80211_HT_CAP_SUP_WIDTH_20_40 |
 				      IEEE80211_HT_CAP_DSSSCCK40 |
 				      IEEE80211_HT_CAP_SGI_40);
+		/* 256-QAM, with access points that have it there, too */
+		if (QCA_REV_WCN3990(ar))
+			band->vht_cap = vht_cap;
 	}
 	if (ar->phy_capability & WHAL_WLAN_11A_CAPABILITY) {
 		band = &ar->mac.sbands[NL80211_BAND_5GHZ];
