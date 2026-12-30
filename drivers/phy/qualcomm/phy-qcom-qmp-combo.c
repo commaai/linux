@@ -4214,6 +4214,18 @@ static int qmp_combo_dp_power_off(struct phy *phy)
 	return 0;
 }
 
+/* Board tuning on top of the tables: <offset value> pairs, offsets as in the PHY's memory region */
+static void qmp_combo_usb_tune(struct qmp_combo *qmp)
+{
+	const char *prop = "comma,usb3-tuning";
+	u32 reg, val;
+	int i;
+
+	for (i = 0; !of_property_read_u32_index(qmp->dev->of_node, prop, i, &reg) &&
+		    !of_property_read_u32_index(qmp->dev->of_node, prop, i + 1, &val); i += 2)
+		writel(val, qmp->com + reg);
+}
+
 static int qmp_combo_usb_power_on(struct phy *phy)
 {
 	struct qmp_combo *qmp = phy_get_drvdata(phy);
@@ -4245,6 +4257,8 @@ static int qmp_combo_usb_power_on(struct phy *phy)
 	if (pcs_usb)
 		qmp_configure(qmp->dev, pcs_usb, cfg->pcs_usb_tbl,
 			      cfg->pcs_usb_tbl_num);
+
+	qmp_combo_usb_tune(qmp);
 
 	if (cfg->has_pwrdn_delay)
 		usleep_range(10, 20);
