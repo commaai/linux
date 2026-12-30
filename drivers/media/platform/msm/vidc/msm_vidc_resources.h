@@ -44,8 +44,6 @@ struct clock_info {
 	const char *name;
 	struct clk *clk;
 	bool has_scaling;
-	bool has_mem_retention;
-	bool disable_memcore_only;
 };
 
 struct clock_set {
@@ -79,18 +77,6 @@ struct clock_profile_entry {
 
 struct clock_freq_table {
 	struct clock_profile_entry *clk_prof_entries;
-	u32 count;
-};
-
-struct subcache_info {
-	const char *name;
-	bool isactive;
-	bool isset;
-	struct llcc_slice_desc *subcache;
-};
-
-struct subcache_set {
-	struct subcache_info *subcache_tbl;
 	u32 count;
 };
 

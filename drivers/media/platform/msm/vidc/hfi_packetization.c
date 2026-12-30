@@ -323,98 +323,6 @@ static int create_pkt_cmd_sys_coverage_config(
 	return 0;
 }
 
-static int create_pkt_cmd_sys_set_resource(
-		struct hfi_cmd_sys_set_resource_packet *pkt,
-		struct vidc_resource_hdr *res_hdr,
-		void *res_value)
-{
-	int rc = 0;
-	u32 i = 0;
-
-	if (!pkt || !res_hdr || !res_value) {
-		dprintk(VIDC_ERR,
-			"Invalid paramas pkt %pK res_hdr %pK res_value %pK\n",
-				pkt, res_hdr, res_value);
-		return -EINVAL;
-	}
-
-	pkt->packet_type = HFI_CMD_SYS_SET_RESOURCE;
-	pkt->size = sizeof(struct hfi_cmd_sys_set_resource_packet);
-	pkt->resource_handle = hash32_ptr(res_hdr->resource_handle);
-
-	switch (res_hdr->resource_id) {
-	case VIDC_RESOURCE_SYSCACHE:
-	{
-		struct hfi_resource_syscache_info_type *res_sc_info =
-			(struct hfi_resource_syscache_info_type *) res_value;
-		struct hfi_resource_subcache_type *res_sc =
-			(struct hfi_resource_subcache_type *)
-				&(res_sc_info->rg_subcache_entries[0]);
-
-		struct hfi_resource_syscache_info_type *hfi_sc_info =
-			(struct hfi_resource_syscache_info_type *)
-				&pkt->rg_resource_data[0];
-
-		struct hfi_resource_subcache_type *hfi_sc =
-			(struct hfi_resource_subcache_type *)
-			&(hfi_sc_info->rg_subcache_entries[0]);
-
-		pkt->resource_type = HFI_RESOURCE_SYSCACHE;
-		hfi_sc_info->num_entries = res_sc_info->num_entries;
-
-		pkt->size += (sizeof(struct hfi_resource_subcache_type))
-				 * hfi_sc_info->num_entries;
-
-		for (i = 0; i < hfi_sc_info->num_entries; i++) {
-			hfi_sc[i] = res_sc[i];
-		dprintk(VIDC_DBG, "entry hfi#%d, sc_id %d, size %d\n",
-				 i, hfi_sc[i].sc_id, hfi_sc[i].size);
-		}
-		break;
-	}
-	default:
-		dprintk(VIDC_ERR,
-			"Invalid resource_id %d\n", res_hdr->resource_id);
-		rc = -ENOTSUPP;
-	}
-
-	return rc;
-}
-
-static int create_pkt_cmd_sys_release_resource(
-		struct hfi_cmd_sys_release_resource_packet *pkt,
-		struct vidc_resource_hdr *res_hdr)
-{
-	int rc = 0;
-
-	if (!pkt || !res_hdr) {
-		dprintk(VIDC_ERR,
-			"Invalid paramas pkt %pK res_hdr %pK\n",
-				pkt, res_hdr);
-		return -EINVAL;
-	}
-
-	pkt->size = sizeof(struct hfi_cmd_sys_release_resource_packet);
-	pkt->packet_type = HFI_CMD_SYS_RELEASE_RESOURCE;
-	pkt->resource_handle = hash32_ptr(res_hdr->resource_handle);
-
-	switch (res_hdr->resource_id) {
-	case VIDC_RESOURCE_SYSCACHE:
-		pkt->resource_type = HFI_RESOURCE_SYSCACHE;
-		break;
-	default:
-		dprintk(VIDC_ERR,
-			 "Invalid resource_id %d\n", res_hdr->resource_id);
-		rc = -ENOTSUPP;
-	}
-
-	dprintk(VIDC_DBG,
-		"rel_res: pkt_type 0x%x res_type 0x%x prepared\n",
-		pkt->packet_type, pkt->resource_type);
-
-	return rc;
-}
-
 static int create_pkt_cmd_sys_ping(struct hfi_cmd_sys_ping_packet *pkt)
 {
 	int rc = 0;
@@ -2022,10 +1930,8 @@ static struct hfi_packetization_ops hfi_default = {
 	.sys_pc_prep = create_pkt_cmd_sys_pc_prep,
 	.sys_idle_indicator = create_pkt_cmd_sys_idle_indicator,
 	.sys_power_control = create_pkt_cmd_sys_power_control,
-	.sys_set_resource = create_pkt_cmd_sys_set_resource,
 	.sys_debug_config = create_pkt_cmd_sys_debug_config,
 	.sys_coverage_config = create_pkt_cmd_sys_coverage_config,
-	.sys_release_resource = create_pkt_cmd_sys_release_resource,
 	.sys_ping = create_pkt_cmd_sys_ping,
 	.sys_image_version = create_pkt_cmd_sys_image_version,
 	.ssr_cmd = create_pkt_ssr_cmd,

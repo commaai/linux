@@ -3652,7 +3652,6 @@ static int allocate_and_set_internal_bufs(struct msm_vidc_inst *inst,
 			struct msm_vidc_list *buf_list)
 {
 	struct internal_buf *binfo;
-	u32 smem_flags = 0;
 	int rc = 0;
 	int i = 0;
 
@@ -3661,9 +3660,6 @@ static int allocate_and_set_internal_bufs(struct msm_vidc_inst *inst,
 
 	if (!internal_bufreq->buffer_size)
 		return 0;
-
-	if (inst->flags & VIDC_SECURE)
-		smem_flags |= SMEM_SECURE;
 
 	for (i = 0; i < internal_bufreq->buffer_count_actual; i++) {
 		binfo = kzalloc(sizeof(*binfo), GFP_KERNEL);
@@ -3967,7 +3963,6 @@ int msm_vidc_comm_cmd(void *instance, union msm_v4l2_cmd *cmd)
 	case V4L2_DEC_CMD_STOP:
 	{
 		struct eos_buf *binfo = NULL;
-		u32 smem_flags = 0;
 
 		if (inst->state != MSM_VIDC_START_DONE) {
 			dprintk(VIDC_DBG,
@@ -3981,9 +3976,6 @@ int msm_vidc_comm_cmd(void *instance, union msm_v4l2_cmd *cmd)
 			rc = -ENOMEM;
 			break;
 		}
-
-		if (inst->flags & VIDC_SECURE)
-			smem_flags |= SMEM_SECURE;
 
 		rc = msm_comm_smem_alloc(inst,
 				SZ_4K, HAL_BUFFER_INPUT, 0, &binfo->smem);

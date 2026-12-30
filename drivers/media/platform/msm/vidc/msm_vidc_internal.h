@@ -192,35 +192,12 @@ struct msm_vidc_buf_data {
 	u32 mark_target;
 };
 
-struct msm_vidc_common_data {
-	char key[128];
-	int value;
-};
-
 struct msm_vidc_codec_data {
 	u32 fourcc;
 	enum session_type session_type;
 	int vpp_cycles;
 	int vsp_cycles;
 	int low_power_cycles;
-};
-
-enum efuse_purpose {
-	SKU_VERSION = 0,
-};
-
-enum sku_version {
-	SKU_VERSION_0 = 0,
-	SKU_VERSION_1,
-	SKU_VERSION_2,
-};
-
-struct msm_vidc_efuse_data {
-	u32 start_address;
-	u32 size;
-	u32 mask;
-	u32 shift;
-	enum efuse_purpose purpose;
 };
 
 struct msm_vidc_platform_data {
@@ -244,7 +221,6 @@ struct msm_vidc_drv {
 	int num_cores;
 	struct dentry *debugfs_root;
 	int thermal_level;
-	u32 sku_version;
 };
 
 struct msm_video_device {
@@ -448,7 +424,6 @@ struct msm_vidc_ctrl {
 void handle_cmd_response(enum hal_command_response cmd, void *data);
 int msm_vidc_trigger_ssr(struct msm_vidc_core *core,
 	enum hal_ssr_trigger_type type);
-int msm_vidc_noc_error_info(struct msm_vidc_core *core);
 int msm_vidc_check_session_supported(struct msm_vidc_inst *inst);
 int msm_vidc_check_scaling_supported(struct msm_vidc_inst *inst);
 void msm_vidc_queue_v4l2_event(struct msm_vidc_inst *inst, int event_type);

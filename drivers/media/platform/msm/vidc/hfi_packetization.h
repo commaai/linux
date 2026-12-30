@@ -33,17 +33,10 @@ struct hfi_packetization_ops {
 		u32 enable);
 	int (*sys_power_control)(struct hfi_cmd_sys_set_property_packet *pkt,
 		u32 enable);
-	int (*sys_set_resource)(
-		struct hfi_cmd_sys_set_resource_packet *pkt,
-		struct vidc_resource_hdr *resource_hdr,
-		void *resource_value);
 	int (*sys_debug_config)(struct hfi_cmd_sys_set_property_packet *pkt,
 			u32 mode);
 	int (*sys_coverage_config)(struct hfi_cmd_sys_set_property_packet *pkt,
 			u32 mode);
-	int (*sys_release_resource)(
-		struct hfi_cmd_sys_release_resource_packet *pkt,
-		struct vidc_resource_hdr *resource_hdr);
 	int (*sys_ping)(struct hfi_cmd_sys_ping_packet *pkt);
 	int (*sys_image_version)(struct hfi_cmd_sys_get_property_packet *pkt);
 	int (*ssr_cmd)(enum hal_ssr_trigger_type type,

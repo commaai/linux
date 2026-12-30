@@ -2,7 +2,7 @@
 obj-$(CONFIG_MSM_VIDC_V4L2) += msm-vidc.o
 
 # hfi packets end in arrays of one element that hold more
-ccflags-y += -I$(src) -I$(src)/governors -I$(src)/uapi -fstrict-flex-arrays=0
+ccflags-y += -I$(src) -fstrict-flex-arrays=0
 
 msm-vidc-y := msm_v4l2_vidc.o \
 	msm_vidc_platform.o \
