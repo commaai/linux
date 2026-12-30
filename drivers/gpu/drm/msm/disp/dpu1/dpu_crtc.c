@@ -853,6 +853,8 @@ static void _dpu_crtc_setup_cp_blocks(struct drm_crtc *crtc)
 	struct dpu_hw_gc_lut *gc_lut;
 	struct dpu_hw_ctl *ctl;
 	struct dpu_hw_dspp *dspp;
+	struct dpu_crtc *dpu_crtc = to_dpu_crtc(crtc);
+	struct drm_property_blob *blob;
 	int i;
 
 
@@ -866,8 +868,16 @@ static void _dpu_crtc_setup_cp_blocks(struct drm_crtc *crtc)
 		if (!dspp)
 			continue;
 
+		if (dpu_crtc->sde_dspp_props[SDE_DSPP_IGC]) {
+			blob = cstate->sde_dspp[SDE_DSPP_IGC];
+			dspp->ops.setup_igc(dspp, blob ? blob->data : NULL);
+		}
+
 		if (dspp->ops.setup_pcc) {
-			if (!state->ctm) {
+			blob = cstate->sde_dspp[SDE_DSPP_PCC];
+			if (blob) {
+				dspp->ops.setup_pcc_v4(dspp, blob->data);
+			} else if (!state->ctm) {
 				dspp->ops.setup_pcc(dspp, NULL);
 			} else {
 				_dpu_crtc_get_pcc_coeff(state, &cfg);
@@ -880,7 +890,10 @@ static void _dpu_crtc_setup_cp_blocks(struct drm_crtc *crtc)
 		}
 
 		if (dspp->ops.setup_gc) {
-			if (!state->gamma_lut) {
+			blob = cstate->sde_dspp[SDE_DSPP_GC];
+			if (blob) {
+				dspp->ops.setup_gc(dspp, blob->data);
+			} else if (!state->gamma_lut) {
 				dspp->ops.setup_gc(dspp, NULL);
 			} else {
 				gc_lut = kzalloc_obj(*gc_lut);
@@ -1007,8 +1020,12 @@ static void dpu_crtc_destroy_state(struct drm_crtc *crtc,
 		struct drm_crtc_state *state)
 {
 	struct dpu_crtc_state *cstate = to_dpu_crtc_state(state);
+	int i;
 
 	DRM_DEBUG_ATOMIC("crtc%d\n", crtc->base.id);
+
+	for (i = 0; i < SDE_DSPP_MAX; i++)
+		drm_property_blob_put(cstate->sde_dspp[i]);
 
 	__drm_atomic_helper_crtc_destroy_state(state);
 
@@ -1160,6 +1177,7 @@ static void dpu_crtc_reset(struct drm_crtc *crtc)
 static struct drm_crtc_state *dpu_crtc_duplicate_state(struct drm_crtc *crtc)
 {
 	struct dpu_crtc_state *cstate, *old_cstate = to_dpu_crtc_state(crtc->state);
+	int i;
 
 	cstate = kmemdup(old_cstate, sizeof(*old_cstate), GFP_KERNEL);
 	if (!cstate) {
@@ -1170,7 +1188,60 @@ static struct drm_crtc_state *dpu_crtc_duplicate_state(struct drm_crtc *crtc)
 	/* duplicate base helper */
 	__drm_atomic_helper_crtc_duplicate_state(crtc, &cstate->base);
 
+	for (i = 0; i < SDE_DSPP_MAX; i++)
+		if (cstate->sde_dspp[i])
+			drm_property_blob_get(cstate->sde_dspp[i]);
+
 	return &cstate->base;
+}
+
+static const struct {
+	const char *name;
+	size_t size;
+} sde_dspp_props[SDE_DSPP_MAX] = {
+	[SDE_DSPP_IGC] = { "SDE_DSPP_IGC_V3", sizeof(struct dpu_hw_igc_lut) },
+	[SDE_DSPP_PCC] = { "SDE_DSPP_PCC_V4", sizeof(struct dpu_hw_pcc_v4) },
+	[SDE_DSPP_GC] = { "SDE_DSPP_GC_V1", sizeof(struct dpu_hw_gc_lut) },
+};
+
+static int dpu_crtc_atomic_set_property(struct drm_crtc *crtc,
+					struct drm_crtc_state *state,
+					struct drm_property *property, u64 val)
+{
+	struct dpu_crtc_state *cstate = to_dpu_crtc_state(state);
+	bool replaced = false;
+	int i, ret;
+
+	for (i = 0; i < SDE_DSPP_MAX; i++) {
+		if (property != to_dpu_crtc(crtc)->sde_dspp_props[i])
+			continue;
+
+		ret = drm_property_replace_blob_from_id(crtc->dev, &cstate->sde_dspp[i],
+							val, -1, sde_dspp_props[i].size,
+							-1, &replaced);
+		state->color_mgmt_changed |= replaced;
+		return ret;
+	}
+
+	return -EINVAL;
+}
+
+static int dpu_crtc_atomic_get_property(struct drm_crtc *crtc,
+					const struct drm_crtc_state *state,
+					struct drm_property *property, u64 *val)
+{
+	struct dpu_crtc_state *cstate = to_dpu_crtc_state(state);
+	int i;
+
+	for (i = 0; i < SDE_DSPP_MAX; i++) {
+		if (property != to_dpu_crtc(crtc)->sde_dspp_props[i])
+			continue;
+
+		*val = cstate->sde_dspp[i] ? cstate->sde_dspp[i]->base.id : 0;
+		return 0;
+	}
+
+	return -EINVAL;
 }
 
 static void dpu_crtc_atomic_print_state(struct drm_printer *p,
@@ -1383,6 +1454,7 @@ static struct msm_display_topology dpu_crtc_get_topology(
 {
 	struct drm_display_mode *mode = &crtc_state->adjusted_mode;
 	struct msm_display_topology topology = {0};
+	struct dpu_crtc_state *cstate;
 	struct drm_encoder *drm_enc;
 
 	drm_for_each_encoder_mask(drm_enc, crtc->dev, crtc_state->encoder_mask)
@@ -1423,7 +1495,9 @@ static struct msm_display_topology dpu_crtc_get_topology(
 	else
 		topology.num_lm = 1;
 
-	if (crtc_state->ctm || crtc_state->gamma_lut)
+	cstate = to_dpu_crtc_state(crtc_state);
+	if (crtc_state->ctm || crtc_state->gamma_lut || cstate->sde_dspp[SDE_DSPP_IGC] ||
+	    cstate->sde_dspp[SDE_DSPP_PCC] || cstate->sde_dspp[SDE_DSPP_GC])
 		topology.num_dspp = topology.num_lm;
 
 	return topology;
@@ -1846,6 +1920,8 @@ static const struct drm_crtc_funcs dpu_crtc_funcs = {
 	.reset = dpu_crtc_reset,
 	.atomic_duplicate_state = dpu_crtc_duplicate_state,
 	.atomic_destroy_state = dpu_crtc_destroy_state,
+	.atomic_set_property = dpu_crtc_atomic_set_property,
+	.atomic_get_property = dpu_crtc_atomic_get_property,
 	.atomic_print_state = dpu_crtc_atomic_print_state,
 	.late_register = dpu_crtc_late_register,
 	.verify_crc_source = dpu_crtc_verify_crc_source,
@@ -1921,6 +1997,15 @@ struct drm_crtc *dpu_crtc_init(struct drm_device *dev, struct drm_plane *plane,
 		} else {
 			drm_crtc_enable_color_mgmt(crtc, 0, true, 0);
 		}
+	}
+
+	/* their versions are those of SDM845's blocks */
+	for (i = 0; dpu_kms->catalog->mdss_ver->core_major_ver == 4 && i < SDE_DSPP_MAX; i++) {
+		dpu_crtc->sde_dspp_props[i] =
+			drm_property_create(dev, DRM_MODE_PROP_BLOB, sde_dspp_props[i].name, 0);
+		if (!dpu_crtc->sde_dspp_props[i])
+			return ERR_PTR(-ENOMEM);
+		drm_object_attach_property(&crtc->base, dpu_crtc->sde_dspp_props[i], 0);
 	}
 
 	/* save user friendly CRTC name for later */
