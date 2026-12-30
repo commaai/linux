@@ -5,6 +5,7 @@
 
 #define pr_fmt(fmt)	"[drm:%s:%d] " fmt, __func__, __LINE__
 #include <linux/delay.h>
+#include <linux/pm_qos.h>
 #include <linux/string_choices.h>
 #include "dpu_encoder_phys.h"
 #include "dpu_hw_interrupts.h"
@@ -583,6 +584,7 @@ static void dpu_encoder_phys_cmd_prepare_for_kickoff(
 {
 	struct dpu_encoder_phys_cmd *cmd_enc =
 			to_dpu_encoder_phys_cmd(phys_enc);
+	struct pm_qos_request cpu_latency = {};
 	int ret;
 
 	if (!phys_enc->hw_pp) {
@@ -595,9 +597,13 @@ static void dpu_encoder_phys_cmd_prepare_for_kickoff(
 
 	/*
 	 * Mark kickoff request as outstanding. If there are more than one,
-	 * outstanding, then we have to wait for the previous one to complete
+	 * outstanding, then we have to wait for the previous one to complete.
+	 * Its end can be 1 ms before the next TE: don't spend that on waking up
+	 * a CPU from a deep idle state. 300 us is downstream's value.
 	 */
+	cpu_latency_qos_add_request(&cpu_latency, 300);
 	ret = _dpu_encoder_phys_cmd_wait_for_idle(phys_enc);
+	cpu_latency_qos_remove_request(&cpu_latency);
 	if (ret) {
 		/* force pending_kickoff_cnt 0 to discard failed kickoff */
 		atomic_set(&phys_enc->pending_kickoff_cnt, 0);
