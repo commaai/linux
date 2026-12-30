@@ -706,6 +706,10 @@
 };
 
 &spi0 {
+	/* 100 MHz needs CX at SVS */
+	operating-points-v2 = <&qup_opp_table>;
+	power-domains = <&rpmhpd SDM845_CX>;
+
 	status = "okay";
 
 	spidev@0 {
