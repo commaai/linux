@@ -712,10 +712,22 @@
 };
 
 &usb_1 {
+	/* 133 MHz is enough for USB 3, and all that CX at SVS allows */
+	assigned-clock-rates = <19200000>, <133333333>;
+	required-opps = <&rpmhpd_opp_svs>;
+
 	status = "okay";
 };
 
 &usb_1_dwc3 {
+	/* For the reference clock's frame length adjustment */
+	clocks = <&gcc GCC_USB30_PRIM_MOCK_UTMI_CLK>;
+	clock-names = "ref";
+	snps,gfladj-refclk-lpm-sel-quirk;
+
+	snps,disable-clk-gating;
+	xhci-missing-cas-quirk;
+
 	dr_mode = "otg";
 	usb-role-switch;
 };
@@ -741,6 +753,32 @@
 &usb_1_qmpphy {
 	vdda-phy-supply = <&vdda_usb1_ss_1p2>;
 	vdda-pll-supply = <&vdda_usb1_ss_core>;
+
+	/* The USB 3 tuning for the eGPU dock from the 4.9 kernel */
+	comma,usb3-tuning =
+		<0x1248 0x1b>, /* TXA_RES_CODE_LANE_OFFSET_RX */
+		<0x1408 0x05>, /* RXA_UCDR_FO_GAIN */
+		<0x14c0 0x03>, /* RXA_VGA_CAL_CNTRL2 */
+		<0x14d4 0x0d>, /* RXA_RX_EQU_ADAPTOR_CNTRL2 */
+		<0x1564 0x08>, /* RXA_RX_MODE_00 */
+		<0x1648 0x1b>, /* TXB_RES_CODE_LANE_OFFSET_RX */
+		<0x1808 0x05>, /* RXB_UCDR_FO_GAIN */
+		<0x18c0 0x03>, /* RXB_VGA_CAL_CNTRL2 */
+		<0x18d4 0x0d>, /* RXB_RX_EQU_ADAPTOR_CNTRL2 */
+		<0x1964 0x08>, /* RXB_RX_MODE_00 */
+		<0x1c0c 0xdf>, /* PCS_TXMGN_V0 */
+		<0x1c10 0xdf>, /* PCS_TXMGN_V1 */
+		<0x1c14 0xdf>, /* PCS_TXMGN_V2 */
+		<0x1c24 0x1d>, /* PCS_TXDEEMPH_M6DB_V0 */
+		<0x1c28 0x15>, /* PCS_TXDEEMPH_M3P5DB_V0 */
+		<0x1c2c 0x1d>, /* PCS_TXDEEMPH_M6DB_V1 */
+		<0x1c30 0x15>, /* PCS_TXDEEMPH_M3P5DB_V1 */
+		<0x1c34 0x1d>, /* PCS_TXDEEMPH_M6DB_V2 */
+		<0x1c38 0x15>, /* PCS_TXDEEMPH_M3P5DB_V2 */
+		<0x1c3c 0x1d>, /* PCS_TXDEEMPH_M6DB_V3 */
+		<0x1cac 0x04>, /* PCS_LFPS_DET_HIGH_COUNT_VAL */
+		<0x1e0c 0x21>, /* PCS_REFGEN_REQ_CONFIG1 */
+		<0x1e10 0x60>; /* PCS_REFGEN_REQ_CONFIG2 */
 
 	status = "okay";
 };
