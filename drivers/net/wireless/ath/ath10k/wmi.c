@@ -7080,8 +7080,8 @@ void ath10k_wmi_start_scan_init(struct ath10k *ar,
 	/* setup commonly used values */
 	arg->scan_req_id = 1;
 	arg->scan_priority = WMI_SCAN_PRIORITY_LOW;
-	arg->dwell_time_active = 50;
-	arg->dwell_time_passive = 150;
+	arg->dwell_time_active = 40;
+	arg->dwell_time_passive = 110;
 	arg->min_rest_time = 50;
 	arg->max_rest_time = 500;
 	arg->repeat_probe_time = 0;
