@@ -178,43 +178,31 @@ static irqreturn_t s6sy761_irq_handler(int irq, void *dev)
 {
 	struct s6sy761_data *sdata = dev;
 	u8 event[S6SY761_EVENT_SIZE];
-	bool touch;
-	int ret;
+	int i, ret;
 
-	/* one at a time. More may wait after a touch without the interrupt */
-	do {
+	/*
+	 * One at a time. More may wait after a touch without the interrupt,
+	 * but an empty queue can read as anything, so only touches go on
+	 */
+	for (i = 0; i < S6SY761_EVENT_COUNT; i++) {
 		ret = i2c_smbus_read_i2c_block_data(sdata->client,
 						    S6SY761_READ_ONE_EVENT,
 						    S6SY761_EVENT_SIZE, event);
 		if (ret < 0) {
-			dev_err(&sdata->client->dev, "failed to read events\n");
-			return IRQ_HANDLED;
+			dev_err_ratelimited(&sdata->client->dev,
+					    "failed to read events\n");
+			msleep(10);
+			continue;
 		}
 
-		touch = (event[0] & S6SY761_MASK_TID) &&
-			(event[0] & S6SY761_MASK_EID) == S6SY761_EVENT_ID_COORDINATE;
-		if (touch)
-			s6sy761_handle_coordinates(sdata, event);
-	} while (touch);
+		if (!(event[0] & S6SY761_MASK_TID) ||
+		    (event[0] & S6SY761_MASK_EID) != S6SY761_EVENT_ID_COORDINATE)
+			break;
+
+		s6sy761_handle_coordinates(sdata, event);
+	}
 
 	return IRQ_HANDLED;
-}
-
-static int s6sy761_input_open(struct input_dev *dev)
-{
-	struct s6sy761_data *sdata = input_get_drvdata(dev);
-
-	return i2c_smbus_write_byte(sdata->client, S6SY761_SENSE_ON);
-}
-
-static void s6sy761_input_close(struct input_dev *dev)
-{
-	struct s6sy761_data *sdata = input_get_drvdata(dev);
-	int ret;
-
-	ret = i2c_smbus_write_byte(sdata->client, S6SY761_SENSE_OFF);
-	if (ret)
-		dev_err(&sdata->client->dev, "failed to turn off sensing\n");
 }
 
 static ssize_t s6sy761_sysfs_devid(struct device *dev,
@@ -424,8 +412,6 @@ static int s6sy761_probe(struct i2c_client *client)
 
 	sdata->input->name = S6SY761_DEV_NAME;
 	sdata->input->id.bustype = BUS_I2C;
-	sdata->input->open = s6sy761_input_open;
-	sdata->input->close = s6sy761_input_close;
 
 	input_set_abs_params(sdata->input, ABS_MT_POSITION_X, 0, max_x, 0, 0);
 	input_set_abs_params(sdata->input, ABS_MT_POSITION_Y, 0, max_y, 0, 0);
