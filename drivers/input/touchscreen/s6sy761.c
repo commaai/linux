@@ -112,42 +112,11 @@ struct s6sy761_data {
 	struct input_dev *input;
 	struct touchscreen_properties prop;
 
-	u8 data[S6SY761_EVENT_SIZE * S6SY761_EVENT_COUNT];
-
 	u16 devid;
 	u8 tx_channel;
 
 	u64 touch_count;
 };
-
-/*
- * We can't simply use i2c_smbus_read_i2c_block_data because we
- * need to read more than 255 bytes
- */
-static int s6sy761_read_events(struct s6sy761_data *sdata, u16 n_events)
-{
-	u8 cmd = S6SY761_READ_ALL_EVENT;
-	struct i2c_msg msgs[2] = {
-		{
-			.addr	= sdata->client->addr,
-			.len	= 1,
-			.buf	= &cmd,
-		},
-		{
-			.addr	= sdata->client->addr,
-			.flags	= I2C_M_RD,
-			.len	= (n_events * S6SY761_EVENT_SIZE),
-			.buf	= sdata->data + S6SY761_EVENT_SIZE,
-		},
-	};
-	int ret;
-
-	ret = i2c_transfer(sdata->client->adapter, msgs, ARRAY_SIZE(msgs));
-	if (ret < 0)
-		return ret;
-
-	return ret == ARRAY_SIZE(msgs) ? 0 : -EIO;
-}
 
 static void s6sy761_report_coordinates(struct s6sy761_data *sdata,
 				       u8 *event, u8 tid)
@@ -205,63 +174,23 @@ static void s6sy761_handle_coordinates(struct s6sy761_data *sdata, u8 *event)
 	}
 }
 
-static void s6sy761_handle_events(struct s6sy761_data *sdata, u8 n_events)
-{
-	int i;
-
-	for (i = 0; i < n_events; i++) {
-		u8 *event = &sdata->data[i * S6SY761_EVENT_SIZE];
-		u8 event_id = event[0] & S6SY761_MASK_EID;
-
-		if (!event[0])
-			return;
-
-		switch (event_id) {
-
-		case S6SY761_EVENT_ID_COORDINATE:
-			s6sy761_handle_coordinates(sdata, event);
-			break;
-
-		case S6SY761_EVENT_ID_STATUS:
-			break;
-
-		default:
-			break;
-		}
-	}
-}
-
 static irqreturn_t s6sy761_irq_handler(int irq, void *dev)
 {
 	struct s6sy761_data *sdata = dev;
+	u8 event[S6SY761_EVENT_SIZE];
 	int ret;
-	u8 n_events;
 
+	/* one at a time, the interrupt stays active until the queue is empty */
 	ret = i2c_smbus_read_i2c_block_data(sdata->client,
 					    S6SY761_READ_ONE_EVENT,
-					    S6SY761_EVENT_SIZE,
-					    sdata->data);
+					    S6SY761_EVENT_SIZE, event);
 	if (ret < 0) {
 		dev_err(&sdata->client->dev, "failed to read events\n");
 		return IRQ_HANDLED;
 	}
 
-	if (!sdata->data[0])
-		return IRQ_HANDLED;
-
-	n_events = sdata->data[7] & S6SY761_MASK_LEFT_EVENTS;
-	if (unlikely(n_events > S6SY761_EVENT_COUNT - 1))
-		return IRQ_HANDLED;
-
-	if (n_events) {
-		ret = s6sy761_read_events(sdata, n_events);
-		if (ret < 0) {
-			dev_err(&sdata->client->dev, "failed to read events\n");
-			return IRQ_HANDLED;
-		}
-	}
-
-	s6sy761_handle_events(sdata, n_events +  1);
+	if ((event[0] & S6SY761_MASK_EID) == S6SY761_EVENT_ID_COORDINATE)
+		s6sy761_handle_coordinates(sdata, event);
 
 	return IRQ_HANDLED;
 }
