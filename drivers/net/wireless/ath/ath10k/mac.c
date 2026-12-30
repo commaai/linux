@@ -3171,6 +3171,7 @@ static void ath10k_bss_assoc(struct ieee80211_hw *hw,
 	}
 
 	arvif->is_up = true;
+	arvif->u.sta.was_up = true;
 
 	ath10k_mac_set_sar_power(ar);
 
@@ -3200,10 +3201,15 @@ static void ath10k_bss_disassoc(struct ieee80211_hw *hw,
 	ath10k_dbg(ar, ATH10K_DBG_MAC, "mac vdev %i disassoc bssid %pM\n",
 		   arvif->vdev_id, arvif->bssid);
 
-	ret = ath10k_wmi_vdev_down(ar, arvif->vdev_id);
-	if (ret)
-		ath10k_warn(ar, "failed to down vdev %i: %d\n",
-			    arvif->vdev_id, ret);
+	/* mac80211 also gets here when it replays a pending connection after a
+	 * restart. The firmware asserts on a down with a peer.
+	 */
+	if (arvif->is_up) {
+		ret = ath10k_wmi_vdev_down(ar, arvif->vdev_id);
+		if (ret)
+			ath10k_warn(ar, "failed to down vdev %i: %d\n",
+				    arvif->vdev_id, ret);
+	}
 
 	arvif->def_wep_key_idx = -1;
 
@@ -9013,6 +9019,9 @@ ath10k_mac_op_assign_vif_chanctx(struct ieee80211_hw *hw,
 
 	arvif->is_started = true;
 
+	if (arvif->vdev_type == WMI_VDEV_TYPE_STA)
+		arvif->u.sta.was_up = false;
+
 	ret = ath10k_mac_vif_setup_ps(arvif);
 	if (ret) {
 		ath10k_warn(ar, "failed to update vdev %i ps: %d\n",
@@ -9062,6 +9071,19 @@ err:
 	return ret;
 }
 
+static bool ath10k_mac_vdev_has_peer(struct ath10k *ar, u32 vdev_id)
+{
+	struct ath10k_peer *peer;
+
+	guard(spinlock_bh)(&ar->data_lock);
+
+	list_for_each_entry(peer, &ar->peers, list)
+		if (peer->vdev_id == vdev_id)
+			return true;
+
+	return false;
+}
+
 static void
 ath10k_mac_op_unassign_vif_chanctx(struct ieee80211_hw *hw,
 				   struct ieee80211_vif *vif,
@@ -9095,6 +9117,19 @@ ath10k_mac_op_unassign_vif_chanctx(struct ieee80211_hw *hw,
 	if (ret)
 		ath10k_warn(ar, "failed to stop vdev %i: %d\n",
 			    arvif->vdev_id, ret);
+
+	/* A failed connection attempt doesn't get to ath10k_bss_disassoc().
+	 * Without a down, WCN3990 firmware often holds back the Auth frames of
+	 * later attempts. There still is a peer when mac80211 only
+	 * changes the channel between Auth and Assoc, with TKIP for example.
+	 */
+	if (!ret && arvif->vdev_type == WMI_VDEV_TYPE_STA && !arvif->u.sta.was_up &&
+	    !ath10k_mac_vdev_has_peer(ar, arvif->vdev_id)) {
+		ret = ath10k_wmi_vdev_down(ar, arvif->vdev_id);
+		if (ret)
+			ath10k_warn(ar, "failed to down vdev %i after stop: %d\n",
+				    arvif->vdev_id, ret);
+	}
 
 	arvif->is_started = false;
 
