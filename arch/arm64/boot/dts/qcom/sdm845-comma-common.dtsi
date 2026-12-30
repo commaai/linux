@@ -293,7 +293,7 @@
 
 		vreg_l19a_3p0: ldo19 {
 			regulator-min-microvolt = <2856000>;
-			regulator-max-microvolt = <3104000>;
+			regulator-max-microvolt = <2856000>;
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
 		};
 
