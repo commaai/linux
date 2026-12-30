@@ -2,8 +2,8 @@
 // Copyright (c) 2026 Robin Reckmann <robin.reckmann@gmail.com>
 
 #include <linux/backlight.h>
+#include <linux/debugfs.h>
 #include <linux/delay.h>
-#include <linux/firmware.h>
 #include <linux/gpio/consumer.h>
 #include <linux/mod_devicetable.h>
 #include <linux/module.h>
@@ -17,21 +17,15 @@
 #include <drm/drm_panel.h>
 #include <drm/drm_probe_helper.h>
 
-/* 3 channels, each containing 25 big-endian 16-bit gamma points. */
-#define DWO_GAMMA_FIRMWARE "comma/dwo-do0200fat07-gamma.bin"
-#define DWO_GAMMA_CHANNELS 3
-#define DWO_GAMMA_POINTS 25
+#define DWO_DEBUGFS_DIR "dsi_dwo_video_display"
 
-/* The registers are consecutive, except for these, which aren't gamma points */
-static u8 dwo_gamma_reg(unsigned int i)
-{
-	static const u8 skip[] = { 0x2c, 0x2e, 0x3c, 0x3e, 0x57 };
-	unsigned int j;
-
-	for (j = 0; j < ARRAY_SIZE(skip); j++)
-		i += i >= skip[j];
-	return i;
-}
+/* What userspace writes to mipi_command, any number of these */
+struct dwo_mipi_command {
+	__le32 len; /* of the rest, which has the layout of qcom,mdss-dsi-on-command */
+	u8 type, last, channel, ack, wait;
+	__be16 tx_len;
+	u8 tx_buf[];
+} __packed;
 
 struct dwo_do0200fat07 {
 	struct drm_panel panel;
@@ -43,10 +37,6 @@ struct dwo_do0200fat07 {
 	struct mutex lock;
 	bool prepared;
 	bool blanked; /* display off because the brightness is 0 */
-	/* The calibration table, once loaded */
-	u8 *gamma;
-	/* No more attempts to load it: loaded, or not usable */
-	bool gamma_done;
 };
 
 static inline struct dwo_do0200fat07 *
@@ -87,74 +77,6 @@ static void dwo_do0200fat07_power_off(struct dwo_do0200fat07 *ctx)
 {
 	regulator_disable(ctx->vdd);
 	regulator_disable(ctx->vddio);
-}
-
-/*
- * The calibration is written by userspace from the device's persistent
- * storage, possibly after the first power-on, so a missing file is looked
- * for again on the next one. Any other problem leaves the panel uncalibrated.
- */
-static void dwo_do0200fat07_load_gamma(struct dwo_do0200fat07 *ctx)
-{
-	const size_t size = DWO_GAMMA_CHANNELS * DWO_GAMMA_POINTS * 2;
-	struct device *dev = &ctx->dsi->dev;
-	const struct firmware *firmware;
-	int ret;
-
-	if (ctx->gamma_done)
-		return;
-
-	ret = request_firmware_direct(&firmware, DWO_GAMMA_FIRMWARE, dev);
-	if (ret == -ENOENT)
-		return;
-
-	ctx->gamma_done = true;
-	if (ret) {
-		dev_warn(dev, "Failed to load panel gamma: %d\n", ret);
-		return;
-	}
-
-	if (firmware->size == size)
-		ctx->gamma = devm_kmemdup(dev, firmware->data, size, GFP_KERNEL);
-	else
-		dev_warn(dev, "Ignoring invalid panel gamma size: %zu\n",
-			 firmware->size);
-
-	release_firmware(firmware);
-}
-
-static void dwo_do0200fat07_write_gamma(struct dwo_do0200fat07 *ctx)
-{
-	struct mipi_dsi_multi_context dsi_ctx = { .dsi = ctx->dsi };
-	const u8 exit_command_mode[] = { 0xfe, 0xa0 };
-	int color, point, ret;
-
-	dwo_do0200fat07_load_gamma(ctx);
-	if (!ctx->gamma)
-		return;
-
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xfe, 0xa2);
-	for (color = 0; color < DWO_GAMMA_CHANNELS; color++) {
-		for (point = DWO_GAMMA_POINTS - 1; point >= 0; point--) {
-			unsigned int i = (color * DWO_GAMMA_POINTS + point) * 2;
-			u8 command[] = { dwo_gamma_reg(i), ctx->gamma[i] };
-
-			mipi_dsi_dcs_write_buffer_multi(&dsi_ctx, command, sizeof(command));
-			command[0] = dwo_gamma_reg(i + 1);
-			command[1] = ctx->gamma[i + 1];
-			mipi_dsi_dcs_write_buffer_multi(&dsi_ctx, command, sizeof(command));
-		}
-	}
-
-	/* Leave command mode even if a gamma write failed. */
-	ret = mipi_dsi_dcs_write_buffer(ctx->dsi, exit_command_mode,
-					sizeof(exit_command_mode));
-	if (ret < 0 && !dsi_ctx.accum_err)
-		dsi_ctx.accum_err = ret;
-	if (dsi_ctx.accum_err)
-		dev_warn_once(&ctx->dsi->dev,
-			      "Failed to write the panel gamma, running uncalibrated: %d\n",
-			      dsi_ctx.accum_err);
 }
 
 static int dwo_do0200fat07_init_sequence(struct dwo_do0200fat07 *ctx)
@@ -211,8 +133,6 @@ static int dwo_do0200fat07_prepare(struct drm_panel *panel)
 		dwo_do0200fat07_power_off(ctx);
 		goto out;
 	}
-
-	dwo_do0200fat07_write_gamma(ctx);
 
 	ctx->prepared = true;
 out:
@@ -350,6 +270,53 @@ dwo_do0200fat07_create_backlight(struct dwo_do0200fat07 *ctx)
 					      &dwo_do0200fat07_bl_ops, &props);
 }
 
+/* The 4.9 kernel's interface for the screen calibration */
+static ssize_t dwo_mipi_command_write(struct file *file, const char __user *user_buf,
+				      size_t size, loff_t *ppos)
+{
+	struct dwo_do0200fat07 *ctx = file->private_data;
+	struct mipi_dsi_host *host = ctx->dsi->host;
+	const struct dwo_mipi_command *c;
+	size_t left, len;
+	ssize_t ret = 0;
+	void *buf;
+
+	buf = memdup_user(user_buf, size);
+	if (IS_ERR(buf))
+		return PTR_ERR(buf);
+
+	mutex_lock(&ctx->lock);
+	if (!ctx->prepared)
+		ret = -ENODEV;
+
+	for (c = buf, left = size; left && ret >= 0; left -= len, c = (void *)c + len) {
+		struct mipi_dsi_msg msg = {};
+
+		ret = -EINVAL;
+		if (left <= sizeof(*c))
+			break;
+		len = sizeof(c->len) + (size_t)le32_to_cpu(c->len);
+		if (len > left || sizeof(*c) + be16_to_cpu(c->tx_len) > len)
+			break;
+
+		/* In high speed mode, like the brightness */
+		msg.type = c->type;
+		msg.channel = c->channel;
+		msg.tx_buf = c->tx_buf;
+		msg.tx_len = be16_to_cpu(c->tx_len);
+		ret = host->ops->transfer(host, &msg);
+	}
+	mutex_unlock(&ctx->lock);
+
+	kfree(buf);
+	return ret < 0 ? ret : size;
+}
+
+static const struct file_operations dwo_mipi_command_fops = {
+	.open = simple_open,
+	.write = dwo_mipi_command_write,
+};
+
 static int dwo_do0200fat07_probe(struct mipi_dsi_device *dsi)
 {
 	struct device *dev = &dsi->dev;
@@ -402,6 +369,10 @@ static int dwo_do0200fat07_probe(struct mipi_dsi_device *dsi)
 				     "Failed to attach to DSI host\n");
 	}
 
+	debugfs_create_file("mipi_command", 0200,
+			    debugfs_create_dir(DWO_DEBUGFS_DIR, NULL),
+			    ctx, &dwo_mipi_command_fops);
+
 	return 0;
 }
 
@@ -409,6 +380,8 @@ static void dwo_do0200fat07_remove(struct mipi_dsi_device *dsi)
 {
 	struct dwo_do0200fat07 *ctx = mipi_dsi_get_drvdata(dsi);
 	int ret;
+
+	debugfs_lookup_and_remove(DWO_DEBUGFS_DIR, NULL);
 
 	ret = mipi_dsi_detach(dsi);
 	if (ret < 0)
@@ -436,4 +409,3 @@ module_mipi_dsi_driver(dwo_do0200fat07_driver);
 MODULE_AUTHOR("Robin Reckmann <robin.reckmann@gmail.com>");
 MODULE_DESCRIPTION("DRM driver for DWo DO0200FAT07 panel");
 MODULE_LICENSE("GPL");
-MODULE_FIRMWARE(DWO_GAMMA_FIRMWARE);
