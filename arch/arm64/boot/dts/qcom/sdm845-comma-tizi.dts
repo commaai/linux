@@ -85,27 +85,6 @@
 	data-lanes = <0 1 2 3>;
 };
 
-/*
- * Downstream drives this port as on mici, but the harness side carries the car
- * supply. The port only sinks until it's checked against a schematic which
- * connector its CC and VBUS reach. ADB and NCM to a PC work.
- */
-&pmi8998_typec {
-	connector {
-		power-role = "sink";
-		/delete-property/ try-power-role;
-		/delete-property/ vbus-supply;
-		/delete-property/ source-pdos;
-		sink-pdos = <PDO_FIXED(5000, 3000, PDO_FIXED_USB_COMM |
-				       PDO_FIXED_DATA_SWAP)>;
-	};
-};
-
-/* Its driver also stops the USB input, which wasn't tested on this board */
-&pmi8998_vbus {
-	status = "disabled";
-};
-
 &q6afedai {
 	dai@12 {
 		reg = <SECONDARY_MI2S_RX>;
