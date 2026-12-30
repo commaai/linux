@@ -144,9 +144,8 @@ config DRM_PANEL_DWO_DO0200FAT07
 	depends on BACKLIGHT_CLASS_DEVICE
 	help
 	  Say Y here if you want to enable support for the DWO DO0200FAT07
-	  240x536 MIPI DSI panel used on the comma four. The driver applies
-	  an optional per-unit gamma calibration, loaded from the firmware
-	  file comma/dwo-do0200fat07-gamma.bin.
+	  240x536 MIPI DSI panel used on the comma four. Userspace writes
+	  the per-unit gamma calibration through debugfs.
 
 config DRM_PANEL_EBBG_FT8719
 	tristate "EBBG FT8719 panel driver"
