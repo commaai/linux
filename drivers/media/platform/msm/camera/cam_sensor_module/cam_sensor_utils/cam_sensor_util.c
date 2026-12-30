@@ -1549,9 +1549,6 @@ int cam_sensor_core_power_up(struct cam_sensor_power_ctrl_t *ctrl,
 		return -EINVAL;
 	}
 
-	if (soc_info->use_shared_clk)
-		cam_res_mgr_shared_clk_config(true);
-
 	if (ctrl->dev && ctrl->dev->of_node &&
 		of_property_present(ctrl->dev->of_node, "pinctrl-names")) {
 		ret = msm_camera_pinctrl_init(&(ctrl->pinctrl_info), ctrl->dev);
@@ -1585,14 +1582,6 @@ int cam_sensor_core_power_up(struct cam_sensor_power_ctrl_t *ctrl,
 	if (rc < 0)
 		goto power_up_failed;
 	gpio_requested = true;
-	rc = cam_res_mgr_shared_pinctrl_init();
-	if (rc) {
-		CAM_ERR(CAM_SENSOR, "Failed to init shared pinctrl");
-		goto power_up_failed;
-	}
-	ret = cam_res_mgr_shared_pinctrl_select_state(true);
-	if (ret)
-		CAM_ERR(CAM_SENSOR, "Cannot set shared pin to active state");
 
 	CAM_DBG(CAM_SENSOR, "power setting size: %d", ctrl->power_setting_size);
 
@@ -1772,11 +1761,6 @@ int cam_sensor_core_power_up(struct cam_sensor_power_ctrl_t *ctrl,
 				(power_setting->delay * 1000) + 1000);
 	}
 
-	ret = cam_res_mgr_shared_pinctrl_post_init();
-	if (ret)
-		CAM_ERR(CAM_SENSOR,
-			"Failed to post init shared pinctrl");
-
 	return 0;
 power_up_failed:
 	CAM_ERR(CAM_SENSOR, "failed");
@@ -1876,13 +1860,6 @@ power_up_failed:
 			CAM_ERR(CAM_SENSOR, "cannot set pin to suspend state");
 		devm_pinctrl_put(ctrl->pinctrl_info.pinctrl);
 	}
-	if (gpio_requested) {
-		cam_res_mgr_shared_pinctrl_select_state(false);
-		cam_res_mgr_shared_pinctrl_put();
-	}
-
-	if (soc_info->use_shared_clk)
-		cam_res_mgr_shared_clk_config(false);
 
 	ctrl->cam_pinctrl_status = 0;
 
@@ -2059,13 +2036,8 @@ int cam_sensor_util_power_down(struct cam_sensor_power_ctrl_t *ctrl,
 		if (ret)
 			CAM_ERR(CAM_SENSOR, "cannot set pin to suspend state");
 
-		cam_res_mgr_shared_pinctrl_select_state(false);
 		devm_pinctrl_put(ctrl->pinctrl_info.pinctrl);
-		cam_res_mgr_shared_pinctrl_put();
 	}
-
-	if (soc_info->use_shared_clk)
-		cam_res_mgr_shared_clk_config(false);
 
 	ctrl->cam_pinctrl_status = 0;
 

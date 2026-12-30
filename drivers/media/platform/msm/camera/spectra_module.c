@@ -16,7 +16,6 @@ static int (*const components[])(void) = {
 	cam_vfe170_init_module,
 	cam_vfe_lite170_init_module,
 	cam_isp_dev_init_module,
-	cam_res_mgr_init,
 	cam_cci_init_module,
 	cam_csiphy_init_module,
 	cam_sensor_driver_init,

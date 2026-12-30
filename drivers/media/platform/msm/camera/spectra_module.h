@@ -14,7 +14,6 @@ int cam_ife_csid_lite170_init_module(void);
 int cam_vfe170_init_module(void);
 int cam_vfe_lite170_init_module(void);
 int cam_isp_dev_init_module(void);
-int cam_res_mgr_init(void);
 int cam_cci_init_module(void);
 int cam_csiphy_init_module(void);
 int cam_sensor_driver_init(void);
