@@ -114,6 +114,28 @@ static const struct ieee80211_regdomain ath_world_regdom_67_68_6A_6C = {
 	}
 };
 
+/*
+ * Can be used by 0x0, no country in the EEPROM. The US rules of regulatory.db,
+ * but channels 12 and 13 are passive and not off.
+ */
+static const struct ieee80211_regdomain ath_world_regdom_us = {
+	.n_reg_rules = 7,
+	.alpha2 =  "99",
+	.dfs_region = NL80211_DFS_FCC,
+	.reg_rules = {
+		REG_RULE(2400, 2472, 40, 0, 30, 0),
+		ATH_2GHZ_CH12_13,
+		REG_RULE(5150, 5250, 80, 0, 23, NL80211_RRF_AUTO_BW),
+		REG_RULE(5250, 5350, 80, 0, 24,
+			 NL80211_RRF_DFS | NL80211_RRF_AUTO_BW),
+		REG_RULE(5470, 5730, 160, 0, 24, NL80211_RRF_DFS),
+		REG_RULE(5730, 5835, 80, 0, 30, NL80211_RRF_AUTO_BW),
+		REG_RULE(5835, 5895, 40, 0, 27,
+			 NL80211_RRF_NO_OUTDOOR | NL80211_RRF_AUTO_BW |
+			 NL80211_RRF_NO_IR),
+	}
+};
+
 static bool dynamic_country_user_possible(struct ath_regulatory *reg)
 {
 	if (IS_ENABLED(CONFIG_ATH_REG_DYNAMIC_USER_CERT_TESTING))
@@ -209,7 +231,13 @@ static u16 ath_regd_get_eepromRD(struct ath_regulatory *reg)
 
 bool ath_is_world_regd(struct ath_regulatory *reg)
 {
-	return is_wwr_sku(ath_regd_get_eepromRD(reg));
+	u16 rd = ath_regd_get_eepromRD(reg);
+
+	/* 0x0 starts as US and follows the country of the access point */
+	if (rd == CTRY_DEFAULT && reg->country_code == CTRY_UNITED_STATES)
+		return true;
+
+	return is_wwr_sku(rd);
 }
 EXPORT_SYMBOL(ath_is_world_regd);
 
@@ -240,6 +268,8 @@ ieee80211_regdomain *ath_world_regdomain(struct ath_regulatory *reg)
 	case 0x6A:
 	case 0x6C:
 		return &ath_world_regdom_67_68_6A_6C;
+	case FCC3_FCCA:
+		return &ath_world_regdom_us;
 	default:
 		WARN_ON(1);
 		return ath_default_world_regdomain();
