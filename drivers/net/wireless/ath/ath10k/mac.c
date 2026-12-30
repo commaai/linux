@@ -5865,6 +5865,14 @@ static int ath10k_add_interface(struct ieee80211_hw *hw,
 	}
 
 	if (arvif->vdev_type == WMI_VDEV_TYPE_STA) {
+		/* Beacons to miss before an access point counts as lost, 5.2 s
+		 * instead of 6.2. 4.9's 10 and 20 drop one that's silent for 4 s.
+		 */
+		ath10k_wmi_vdev_set_param(ar, arvif->vdev_id,
+					  ar->wmi.vdev_param->bmiss_first_bcnt, 10);
+		ath10k_wmi_vdev_set_param(ar, arvif->vdev_id,
+					  ar->wmi.vdev_param->bmiss_final_bcnt, 40);
+
 		param = WMI_STA_PS_PARAM_RX_WAKE_POLICY;
 		value = WMI_STA_PS_RX_WAKE_POLICY_WAKE;
 		ret = ath10k_wmi_set_sta_ps_param(ar, arvif->vdev_id,
