@@ -269,7 +269,6 @@ static void rot_finish(struct rot_dev *rot, enum vb2_buffer_state state)
 {
 	struct rot_ctx *ctx = v4l2_m2m_get_curr_priv(rot->m2m_dev);
 
-	pm_runtime_mark_last_busy(rot->dev);
 	pm_runtime_put_autosuspend(rot->dev);
 	v4l2_m2m_buf_done_and_job_finish(rot->m2m_dev, ctx->fh.m2m_ctx, state);
 }

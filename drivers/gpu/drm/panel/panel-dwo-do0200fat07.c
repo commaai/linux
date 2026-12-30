@@ -196,7 +196,6 @@ static const struct drm_display_mode dwo_do0200fat07_mode = {
 	.vtotal = 536 + 20 + 4 + 12,
 	.width_mm = 20,
 	.height_mm = 44,
-	.type = DRM_MODE_TYPE_DRIVER,
 };
 
 static int dwo_do0200fat07_get_modes(struct drm_panel *panel,

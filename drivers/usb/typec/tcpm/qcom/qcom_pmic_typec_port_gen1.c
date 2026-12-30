@@ -76,9 +76,6 @@
 #define TM_IO_DTEST4_SEL				0xe9
 #define PBS_CRUDE_SENSOR_ENABLE				0xa5
 
-/* Interrupt numbers */
-#define PMIC_TYPEC_CHANGE_IRQ				0x0
-
 struct gen1_typec_port {
 	struct device		*dev;
 	struct tcpm_port	*tcpm_port;
@@ -98,7 +95,6 @@ const struct pmic_typec_port_resources gen1_port_res = {
 	.irq_params = {
 		{
 			.irq_name = "type-c-change",
-			.virq = PMIC_TYPEC_CHANGE_IRQ,
 		},
 	},
 };
@@ -314,7 +310,6 @@ static int gen1_typec_set_cc(struct tcpc_dev *tcpc,
 		break;
 	case TYPEC_CC_RP_DEF:
 		role = DFP_EN_CMD;
-		rp_current = 0;
 		break;
 	case TYPEC_CC_RP_1_5:
 	case TYPEC_CC_RP_3_0:
@@ -397,7 +392,6 @@ static int gen1_typec_start_toggling(struct tcpc_dev *tcpc,
 	struct pmic_typec *tcpm = tcpc_to_tcpm(tcpc);
 	struct gen1_typec_port *port = tcpm->pmic_typec_port;
 	unsigned int role;
-	unsigned int try_src = 0;
 	unsigned int try_snk = 0;
 	int ret;
 
@@ -424,7 +418,7 @@ static int gen1_typec_start_toggling(struct tcpc_dev *tcpc,
 
 	ret = regmap_update_bits(port->regmap,
 				 port->base + TYPEC_CFG_2_REG,
-				 EN_TRY_SOURCE_MODE, try_src);
+				 EN_TRY_SOURCE_MODE, 0);
 	if (ret)
 		goto out;
 
