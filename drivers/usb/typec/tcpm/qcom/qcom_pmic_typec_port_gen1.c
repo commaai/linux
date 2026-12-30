@@ -90,6 +90,7 @@ struct gen1_typec_port {
 	bool			vbus_enabled;
 	bool			vbus_present;
 	bool			vbus_valid;
+	bool			sink_wait; /* told to be a sink, not attached yet */
 	struct mutex		lock; /* serializes register RMW and VBUS state */
 };
 
@@ -218,8 +219,25 @@ static int gen1_typec_get_cc(struct tcpc_dev *tcpc,
 	if (ret)
 		goto out;
 
-	if (!(status4 & CC_ATTACHED))
+	if (!(status4 & CC_ATTACHED)) {
+		/*
+		 * As a sink, GEN1 is only attached once there is VBUS. Rp alone
+		 * shows as a finished debounce. Try.SNK has to see it before
+		 * the partner turns VBUS on. Not once attached: VBUS going away
+		 * is a detach then.
+		 */
+		if (port->sink_wait && (status4 & TYPEC_DEBOUNCE_DONE) &&
+		    !(status4 & UFP_DFP_MODE_STATUS)) {
+			if (status4 & CC_ORIENTATION)
+				*cc2 = TYPEC_CC_RP_DEF;
+			else
+				*cc1 = TYPEC_CC_RP_DEF;
+		}
 		goto out;
+	}
+
+	if (!(status4 & UFP_DFP_MODE_STATUS))
+		port->sink_wait = false;
 
 	/*
 	 * CC is not stable until tCCDebounce has elapsed. TCPM ignores
@@ -340,6 +358,7 @@ static int gen1_typec_set_cc(struct tcpc_dev *tcpc,
 	}
 
 	ret = gen1_typec_set_power_role(port, role);
+	port->sink_wait = !ret && role == UFP_EN_CMD;
 
 out:
 	mutex_unlock(&port->lock);
@@ -437,6 +456,7 @@ static int gen1_typec_start_toggling(struct tcpc_dev *tcpc,
 		goto out;
 
 	ret = gen1_typec_set_power_role(port, role);
+	port->sink_wait = false;
 
 out:
 	mutex_unlock(&port->lock);
