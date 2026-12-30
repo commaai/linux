@@ -5944,7 +5944,7 @@ err_vdev_delete:
 	ath10k_wmi_vdev_delete(ar, arvif->vdev_id);
 	ar->free_vdev_map |= 1LL << arvif->vdev_id;
 	spin_lock_bh(&ar->data_lock);
-	list_del(&arvif->list);
+	list_del_init(&arvif->list);
 	spin_unlock_bh(&ar->data_lock);
 
 err:
@@ -5971,8 +5971,8 @@ static void ath10k_mac_vif_tx_unlock_all(struct ath10k_vif *arvif)
 		ath10k_mac_vif_tx_unlock(arvif, i);
 }
 
-static void ath10k_remove_interface(struct ieee80211_hw *hw,
-				    struct ieee80211_vif *vif)
+static int ath10k_remove_vdev(struct ieee80211_hw *hw,
+			      struct ieee80211_vif *vif)
 {
 	struct ath10k *ar = hw->priv;
 	struct ath10k_vif *arvif = (void *)vif->drv_priv;
@@ -6010,6 +6010,9 @@ static void ath10k_remove_interface(struct ieee80211_hw *hw,
 
 	ath10k_dbg(ar, ATH10K_DBG_MAC, "mac vdev %i delete (remove interface)\n",
 		   arvif->vdev_id);
+
+	/* A firmware crash completes it, too */
+	reinit_completion(&ar->vdev_delete_done);
 
 	ret = ath10k_wmi_vdev_delete(ar, arvif->vdev_id);
 	if (ret)
@@ -6077,8 +6080,53 @@ static void ath10k_remove_interface(struct ieee80211_hw *hw,
 
 	ath10k_mac_txq_unref(ar, vif->txq);
 
+	/* a peer that's left over goes with a restart only */
+	ret = ar->num_peers ? -EBUSY : 0;
+
 out:
 	mutex_unlock(&ar->conf_mutex);
+	return ret;
+}
+
+static void ath10k_remove_interface(struct ieee80211_hw *hw,
+				    struct ieee80211_vif *vif)
+{
+	ath10k_remove_vdev(hw, vif);
+}
+
+/* Without this, mac80211 only changes the type of an interface that's down, and
+ * the last one going down and up again restarts the firmware: that's over a
+ * second on the WCN3990. A vdev can't change its type, so make a new one.
+ * wpa_supplicant answers an error with down and up, which clears up everything.
+ */
+static int ath10k_change_interface(struct ieee80211_hw *hw,
+				   struct ieee80211_vif *vif,
+				   enum nl80211_iftype new_type, bool p2p)
+{
+	enum nl80211_iftype old_type = vif->type;
+	struct ath10k *ar = hw->priv;
+	bool old_p2p = vif->p2p;
+	int ret;
+
+	/* the firmware crashed: change it the slow way, with a restart */
+	if (ar->state != ATH10K_STATE_ON ||
+	    test_bit(ATH10K_FLAG_CRASH_FLUSH, &ar->dev_flags))
+		return -EBUSY;
+
+	ret = ath10k_remove_vdev(hw, vif);
+	if (!ret) {
+		vif->type = new_type;
+		vif->p2p = p2p;
+		ret = ath10k_add_interface(hw, vif);
+	}
+	if (ret) {
+		vif->type = old_type;
+		vif->p2p = old_p2p;
+		if (ath10k_add_interface(hw, vif))
+			ath10k_warn(ar, "failed to restore vdev after type change\n");
+	}
+
+	return ret;
 }
 
 /*
@@ -9600,6 +9648,7 @@ static const struct ieee80211_ops ath10k_ops = {
 	.stop				= ath10k_stop,
 	.config				= ath10k_config,
 	.add_interface			= ath10k_add_interface,
+	.change_interface		= ath10k_change_interface,
 	.update_vif_offload		= ath10k_update_vif_offload,
 	.remove_interface		= ath10k_remove_interface,
 	.configure_filter		= ath10k_configure_filter,
