@@ -1982,6 +1982,18 @@ enum usb_link_tunnel_mode xhci_port_is_tunneled(struct xhci_hcd *xhci,
 						struct xhci_port *port);
 void xhci_hc_died(struct xhci_hcd *xhci);
 
+/* A SuperSpeed port that should have trained, but hangs in polling or compliance */
+static inline bool xhci_port_is_stuck(u32 portsc)
+{
+	/* CAS or a connected and enabled link does not need recovery */
+	if ((portsc & PORT_CAS) ||
+	    ((portsc & PORT_CONNECT) && (portsc & PORT_PE)))
+		return false;
+
+	return (portsc & PORT_PLS_MASK) == XDEV_POLLING ||
+	       (portsc & PORT_PLS_MASK) == XDEV_COMP_MODE;
+}
+
 #ifdef CONFIG_PM
 int xhci_bus_suspend(struct usb_hcd *hcd);
 int xhci_bus_resume(struct usb_hcd *hcd);

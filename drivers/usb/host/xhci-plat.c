@@ -272,7 +272,7 @@ int xhci_plat_probe(struct platform_device *pdev, struct device *sysdev, const s
 			xhci->quirks |= XHCI_WRITE_64_HI_LO;
 
 		if (device_property_read_bool(tmpdev, "xhci-missing-cas-quirk"))
-			xhci->quirks |= XHCI_MISSING_CAS;
+			xhci->quirks |= XHCI_MISSING_CAS | XHCI_COMP_MODE_QUIRK;
 
 		if (device_property_read_bool(tmpdev, "xhci-skip-phy-init-quirk"))
 			xhci->quirks |= XHCI_SKIP_PHY_INIT;

@@ -898,7 +898,8 @@ static void xhci_del_comp_mod_timer(struct xhci_hcd *xhci, u32 portsc, int portn
 	u32 all_ports_seen_u0 = ((1 << xhci->usb3_rhub.num_ports) - 1);
 	bool port_in_u0 = ((portsc & PORT_PLS_MASK) == XDEV_U0);
 
-	if (!(xhci->quirks & XHCI_COMP_MODE_QUIRK))
+	/* With XHCI_MISSING_CAS the timer has to run on, see compliance_mode_recovery() */
+	if (!(xhci->quirks & XHCI_COMP_MODE_QUIRK) || (xhci->quirks & XHCI_MISSING_CAS))
 		return;
 
 	if ((xhci->port_status_u0 != all_ports_seen_u0) && port_in_u0) {
@@ -1828,13 +1829,7 @@ static bool xhci_port_missing_cas_quirk(struct xhci_port *port)
 	u32 portsc;
 
 	portsc = xhci_portsc_readl(port);
-
-	/* if any of these are set we are not stuck */
-	if (portsc & (PORT_CONNECT | PORT_CAS))
-		return false;
-
-	if (((portsc & PORT_PLS_MASK) != XDEV_POLLING) &&
-	    ((portsc & PORT_PLS_MASK) != XDEV_COMP_MODE))
+	if (!xhci_port_is_stuck(portsc))
 		return false;
 
 	/* clear wakeup/change bits, and do a warm port reset */
