@@ -711,6 +711,18 @@ static irqreturn_t tsens_irq_thread(int irq, void *data)
 		if (!tsens_threshold_violated(priv, hw_id, &d))
 			continue;
 
+		/*
+		 * The status stays until the sensor's next conversion, whatever
+		 * the new thresholds are. On SDM845 that's about 63 ms for some
+		 * sensors, so clear it or the interrupt fires all that time.
+		 */
+		if (tsens_version(priv) >= VER_2_X) {
+			regmap_field_write(priv->rf[UP_INT_CLEAR_0 + hw_id], d.up_viol);
+			regmap_field_write(priv->rf[UP_INT_CLEAR_0 + hw_id], 0);
+			regmap_field_write(priv->rf[LOW_INT_CLEAR_0 + hw_id], d.low_viol);
+			regmap_field_write(priv->rf[LOW_INT_CLEAR_0 + hw_id], 0);
+		}
+
 		thermal_zone_device_update(s->tzd, THERMAL_EVENT_UNSPECIFIED);
 
 		if (tsens_version(priv) < VER_0_1) {
