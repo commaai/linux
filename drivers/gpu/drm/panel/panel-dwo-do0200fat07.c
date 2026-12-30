@@ -5,6 +5,7 @@
 #include <linux/debugfs.h>
 #include <linux/delay.h>
 #include <linux/gpio/consumer.h>
+#include <linux/ktime.h>
 #include <linux/mod_devicetable.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
@@ -37,6 +38,7 @@ struct dwo_do0200fat07 {
 	struct mutex lock;
 	bool prepared;
 	bool blanked; /* display off because the brightness is 0 */
+	ktime_t blank_time;
 };
 
 static inline struct dwo_do0200fat07 *
@@ -237,11 +239,16 @@ static int dwo_do0200fat07_bl_update_status(struct backlight_device *bl)
 		goto out;
 	dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
 
-	if (brightness && ctx->blanked)
+	if (brightness && ctx->blanked) {
+		/* The panel stays dark if it's turned on within three frames of off */
+		fsleep(max(50000 - ktime_us_delta(ktime_get(), ctx->blank_time), 0));
 		mipi_dsi_dcs_set_display_on_multi(&c);
+	}
 	mipi_dsi_dcs_set_display_brightness_multi(&c, brightness);
-	if (!brightness && !ctx->blanked)
+	if (!brightness && !ctx->blanked) {
 		mipi_dsi_dcs_set_display_off_multi(&c);
+		ctx->blank_time = ktime_get();
+	}
 	if (!c.accum_err)
 		ctx->blanked = !brightness;
 
