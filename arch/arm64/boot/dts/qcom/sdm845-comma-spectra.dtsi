@@ -59,7 +59,7 @@
 		pinctrl-0 = <&camera_rear_dvdd_en_default>;
 	};
 
-	/* the analog supply of all three cameras */
+	/* only for the driver, the cameras' analog supply is vreg_l19a_3p0 */
 	camera_vana: camera-vana {
 		compatible = "regulator-fixed";
 		regulator-name = "camera_vana";

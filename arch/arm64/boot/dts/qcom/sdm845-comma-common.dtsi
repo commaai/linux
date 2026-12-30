@@ -292,8 +292,8 @@
 		};
 
 		vreg_l19a_3p0: ldo19 {
-			regulator-min-microvolt = <2856000>;
-			regulator-max-microvolt = <2856000>;
+			regulator-min-microvolt = <3008000>;
+			regulator-max-microvolt = <3008000>;
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
 		};
 
@@ -916,11 +916,12 @@
 	};
 };
 
-/* IMU supplies */
+/* the cameras' analog supply */
 &vreg_l19a_3p0 {
 	regulator-always-on;
 };
 
+/* the IMU and the cameras' I/O */
 &vreg_lvs1a_1p8 {
 	regulator-always-on;
 };
