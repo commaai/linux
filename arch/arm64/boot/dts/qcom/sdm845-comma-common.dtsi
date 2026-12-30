@@ -91,6 +91,33 @@
 
 		vin-supply = <&vph_pwr>;
 	};
+
+	thermal-zones {
+		pmi8998-thermal {
+			thermal-sensors = <&pmi8998_temp>;
+
+			/* No critical trip: the driver sets the PMIC's lowest thresholds, and it shuts down by itself. */
+			trips {
+				pmi8998-alert0 {
+					temperature = <105000>;
+					hysteresis = <0>;
+					type = "passive";
+				};
+
+				pmi8998-alert1 {
+					temperature = <125000>;
+					hysteresis = <0>;
+					type = "passive";
+				};
+
+				pmi8998-alert2 {
+					temperature = <145000>;
+					hysteresis = <0>;
+					type = "passive";
+				};
+			};
+		};
+	};
 };
 
 &apps_rsc {
@@ -525,6 +552,13 @@
 		reg = <0x1100>;
 		regulator-min-microamp = <1500000>;
 		regulator-max-microamp = <1500000>;
+	};
+
+	pmi8998_temp: temp-alarm@2400 {
+		compatible = "qcom,spmi-temp-alarm";
+		reg = <0x2400>;
+		interrupts = <0x2 0x24 0x0 IRQ_TYPE_EDGE_RISING>;
+		#thermal-sensor-cells = <0>;
 	};
 
 	/* No battery: the fuel gauge measures the SoM's VBAT rail. */
