@@ -2418,9 +2418,6 @@ static int cam_ife_csid_init_hw(void *hw_priv,
 	if (rc < 0) {
 		CAM_ERR(CAM_ISP, "CSID: Failed in SW reset");
 	}
-
-	if (rc)
-		cam_ife_csid_disable_hw(csid_hw);
 end:
 	mutex_unlock(&csid_hw->hw_info->hw_mutex);
 	return rc;
@@ -2601,7 +2598,9 @@ static int cam_ife_csid_stop(void *hw_priv,
 
 	for (i = 0; i < csid_stop->num_res; i++) {
 		res = csid_stop->node_res[i];
-		res->res_state = CAM_ISP_RESOURCE_STATE_INIT_HW;
+		/* the deinit skips what was never initialized */
+		if (res->res_state != CAM_ISP_RESOURCE_STATE_RESERVED)
+			res->res_state = CAM_ISP_RESOURCE_STATE_INIT_HW;
 	}
 
 	CAM_DBG(CAM_ISP,  "%s: Exit\n", __func__);

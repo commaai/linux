@@ -302,7 +302,8 @@ void cam_tasklet_stop(void  *tasklet_info)
 {
 	struct cam_tasklet_info  *tasklet = tasklet_info;
 
-	atomic_set(&tasklet->tasklet_active, 0);
+	if (!atomic_xchg(&tasklet->tasklet_active, 0))
+		return;
 	tasklet_kill(&tasklet->tasklet);
 	tasklet_disable(&tasklet->tasklet);
 	cam_tasklet_flush(tasklet);
