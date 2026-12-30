@@ -14,8 +14,10 @@
 #include <linux/kernel.h>
 #include <linux/extcon.h>
 #include <linux/interconnect.h>
+#include <linux/kernel_stat.h>
 #include <linux/of_platform.h>
 #include <linux/platform_device.h>
+#include <linux/pm_qos.h>
 #include <linux/phy/phy.h>
 #include <linux/usb/of.h>
 #include <linux/reset.h>
@@ -62,6 +64,10 @@ static const u32 pwr_evnt_irq_stat_reg[DWC3_QCOM_MAX_PORTS] = {
 	0x238,
 };
 
+/* With this many interrupts in 2 s, keep the CPUs' wakeup latency down (in us) */
+#define BUSY_IRQS				400
+#define BUSY_LATENCY				44
+
 struct dwc3_qcom_port {
 	int			qusb2_phy_irq;
 	int			dp_hs_phy_irq;
@@ -90,6 +96,11 @@ struct dwc3_qcom {
 	bool			pm_suspended;
 	struct icc_path		*icc_path_ddr;
 	struct icc_path		*icc_path_apps;
+
+	struct delayed_work	latency_work;
+	struct pm_qos_request	latency_req;
+	int			irq;
+	unsigned int		last_irqs;
 };
 
 static inline void dwc3_qcom_setbits(void __iomem *base, u32 offset, u32 val)
@@ -730,6 +741,19 @@ static int dwc3_qcom_of_register_core(struct platform_device *pdev)
 	return ret;
 }
 
+static void dwc3_qcom_latency_work(struct work_struct *work)
+{
+	struct dwc3_qcom *qcom = container_of(work, struct dwc3_qcom,
+					      latency_work.work);
+	unsigned int irqs = kstat_irqs_usr(qcom->irq);
+	bool busy = irqs - qcom->last_irqs >= BUSY_IRQS;
+
+	cpu_latency_qos_update_request(&qcom->latency_req,
+				       busy ? BUSY_LATENCY : PM_QOS_DEFAULT_VALUE);
+	qcom->last_irqs = irqs;
+	schedule_delayed_work(&qcom->latency_work, 2 * HZ);
+}
+
 static int dwc3_qcom_probe(struct platform_device *pdev)
 {
 	struct device_node	*np = pdev->dev.of_node;
@@ -823,6 +847,12 @@ static int dwc3_qcom_probe(struct platform_device *pdev)
 	pm_runtime_enable(dev);
 	pm_runtime_forbid(dev);
 
+	/* The core's only interrupt, for host and gadget */
+	qcom->irq = platform_get_irq(qcom->dwc3, 0);
+	INIT_DELAYED_WORK(&qcom->latency_work, dwc3_qcom_latency_work);
+	cpu_latency_qos_add_request(&qcom->latency_req, PM_QOS_DEFAULT_VALUE);
+	schedule_delayed_work(&qcom->latency_work, 0);
+
 	return 0;
 
 interconnect_exit:
@@ -846,6 +876,9 @@ static void dwc3_qcom_remove(struct platform_device *pdev)
 	struct dwc3_qcom *qcom = platform_get_drvdata(pdev);
 	struct device *dev = &pdev->dev;
 	int i;
+
+	cancel_delayed_work_sync(&qcom->latency_work);
+	cpu_latency_qos_remove_request(&qcom->latency_req);
 
 	of_platform_depopulate(&pdev->dev);
 	platform_device_put(qcom->dwc3);
