@@ -58,6 +58,7 @@ struct msm_ringbuffer {
 	struct rcu_head rcu;
 	struct drm_gpu_scheduler sched;
 	bool sched_initialized;
+	struct workqueue_struct *submit_wq;
 
 	/*
 	 * List of in-flight submits on this ring.  Protected by submit_lock.

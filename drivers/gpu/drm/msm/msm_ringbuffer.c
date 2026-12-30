@@ -20,6 +20,13 @@ static struct dma_fence *msm_job_run(struct drm_sched_job *job)
 	unsigned nr_cmds = submit->nr_cmds;
 	int i;
 
+	/*
+	 * Userspace's realtime threads wait for this job, so it can't wait for
+	 * CPU time. The worker is one of our own, see msm_ringbuffer_new()
+	 */
+	if (!rt_task(current))
+		sched_set_fifo_low(current);
+
 	msm_fence_init(submit->hw_fence, fctx);
 
 	mutex_lock(&dev->gem_lru_mutex);
@@ -72,6 +79,7 @@ struct msm_ringbuffer *msm_ringbuffer_new(struct msm_gpu *gpu, int id,
 		.timeout = MAX_SCHEDULE_TIMEOUT,
 		.dev = gpu->dev->dev,
 	};
+	struct workqueue_attrs *attrs;
 	struct msm_ringbuffer *ring;
 	char name[32];
 	int ret;
@@ -108,6 +116,23 @@ struct msm_ringbuffer *msm_ringbuffer_new(struct msm_gpu *gpu, int id,
 	ring->memptrs = memptrs;
 	ring->memptrs_iova = memptrs_iova;
 
+	ring->submit_wq = alloc_ordered_workqueue("msm-gpu", WQ_MEM_RECLAIM);
+	attrs = alloc_workqueue_attrs();
+	if (!ring->submit_wq || !attrs) {
+		free_workqueue_attrs(attrs);
+		ret = -ENOMEM;
+		goto fail;
+	}
+
+	/* Nobody else has this nice value, so the workers aren't shared */
+	attrs->nice = MIN_NICE + 1;
+	attrs->ordered = true;
+	ret = apply_workqueue_attrs(ring->submit_wq, attrs);
+	free_workqueue_attrs(attrs);
+	if (ret)
+		goto fail;
+	args.submit_wq = ring->submit_wq;
+
 	ret = drm_sched_init(&ring->sched, &args);
 	if (ret)
 		goto fail;
@@ -135,6 +160,8 @@ void msm_ringbuffer_destroy(struct msm_ringbuffer *ring)
 
 	if (ring->sched_initialized)
 		drm_sched_fini(&ring->sched);
+	if (ring->submit_wq)
+		destroy_workqueue(ring->submit_wq);
 
 	msm_fence_context_free(ring->fctx);
 
