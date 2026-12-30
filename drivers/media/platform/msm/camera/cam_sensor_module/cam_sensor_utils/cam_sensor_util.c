@@ -800,11 +800,6 @@ int cam_sensor_util_request_gpio_table(
 					gpio_tbl[i].gpio,
 					gpio_tbl[i].flags, gpio_tbl[i].label);
 			if (rc) {
-				/*
-				 * After GPIO request fails, contine to
-				 * apply new gpios, outout a error message
-				 * for driver bringup debug
-				 */
 				CAM_ERR(CAM_SENSOR, "gpio %d:%s request fails",
 					gpio_tbl[i].gpio, gpio_tbl[i].label);
 				cam_res_mgr_gpio_free_arry(soc_info->dev,
@@ -1538,14 +1533,7 @@ int cam_sensor_core_power_up(struct cam_sensor_power_ctrl_t *ctrl,
 		ctrl->cam_pinctrl_status = 0;
 	}
 
-	/*
-	 * Select the sensor pinctrl (mclk -> cam_mclk function, etc.) BEFORE
-	 * requesting the GPIO table. The mclk pin is a clock output muxed via
-	 * pinctrl; if request_gpio_table() gpio_request()s it first it claims
-	 * the pin as a plain GPIO and the cam_mclk mux silently fails to apply
-	 * (no 24 MHz to the sensor -> CCI NACK). request_gpio_table() now skips
-	 * the mclk entry (label CAMIF_MCLK*), so the two no longer fight.
-	 */
+	/* The CCI node muxes the clock pins, our sensor nodes have no pinctrl */
 	if (ctrl->cam_pinctrl_status) {
 		ret = pinctrl_select_state(
 			ctrl->pinctrl_info.pinctrl,

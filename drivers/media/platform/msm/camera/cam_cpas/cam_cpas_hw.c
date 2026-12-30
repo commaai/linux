@@ -62,6 +62,7 @@ int cam_cpas_util_reg_update(struct cam_hw_info *cpas_hw,
 /*
  * Peak bandwidth (kBps) on the CPU -> camera config (AHB) path for each
  * cam_vote_level, as in the downstream sdm845 "cam_ahb" msm-bus table.
+ * CAM_NOMINALL1_VOTE is missing, nothing asks for it.
  */
 static const u32 cam_cpas_ahb_ib_kbps[CAM_MAX_VOTE] = {
 	[CAM_SUSPEND_VOTE] = 0,

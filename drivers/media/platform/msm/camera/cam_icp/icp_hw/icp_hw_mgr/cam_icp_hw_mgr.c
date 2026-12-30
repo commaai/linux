@@ -4515,13 +4515,9 @@ static int cam_icp_mgr_init_devs(struct device_node *of_node)
 			child_pdev);
 		if (!child_dev_intf) {
 			/*
-			 * The a5/ipe/bps child devices probe via deferred
-			 * probe and may not have set their drvdata yet when cam-icp's
-			 * HW manager initialises. The legacy code only tolerated this
-			 * for the optional ipe1; for a required child it left
-			 * a5/bps/ipe0_dev_intf NULL, so cam_icp_mgr_hw_open() later
-			 * failed with "a5_dev_intf is invalid" and FW download failed.
-			 * Defer the whole cam-icp probe until every child is up.
+			 * spectra_module.c starts the children first. If one is
+			 * missing anyway, try again later instead of failing at
+			 * the first open.
 			 */
 			of_node_put(child_node);
 			if (icp_hw_mgr.ipe1_enable) {
@@ -4694,14 +4690,7 @@ int cam_icp_hw_mgr_init(struct device_node *of_node, uint64_t *hw_mgr_hdl,
 	for (i = 0; i < CAM_ICP_CTX_MAX; i++)
 		mutex_init(&icp_hw_mgr.ctx_data[i].ctx_mutex);
 
-	/*
-	 * Defer the whole cam-icp probe until CPAS is up. The caps read
-	 * here determines ipe0/ipe1/bps_enable; if CPAS isn't ready cam_caps stays 0
-	 * so ipe1_enable is wrongly false, and cam_icp_mgr_init_devs() then silently
-	 * skips the (not-yet-probed) a5/ipe/bps children, leaving a5_dev_intf NULL.
-	 * camerad's open of cam-icp then fails ("a5_dev_intf is invalid", FW download
-	 * failed). Deferring guarantees correct caps + all children present on retry.
-	 */
+	/* Without CPAS there are no caps, and they decide which children are used */
 	rc = cam_cpas_get_hw_info(&query.camera_family,
 		&query.camera_version, &query.cpas_version, &cam_caps);
 	if (rc)

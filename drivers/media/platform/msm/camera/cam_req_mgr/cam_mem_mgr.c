@@ -184,8 +184,8 @@ static void *cam_mem_buf_do_vmap(struct cam_mem_buffer *buffer)
 	 * D-cache and the A5 reads stale queue descriptors -> it never finds the
 	 * queues, never posts ICP_INIT_RESP_SUCCESS, and watchdogs. WC makes the
 	 * writes immediately visible, matching the legacy uncached ION system
-	 * heap. Cached buffers (CAM_MEM_FLAG_CACHE) keep PAGE_KERNEL and rely on
-	 * dma_buf_begin/end_cpu_access().
+	 * heap. Cached buffers (CAM_MEM_FLAG_CACHE) keep PAGE_KERNEL. Nothing
+	 * syncs their cache.
 	 */
 	if (buffer->flags & CAM_MEM_FLAG_CACHE)
 		prot = PAGE_KERNEL;
@@ -255,8 +255,8 @@ static int cam_mem_buf_mmap(struct dma_buf *dmabuf, struct vm_area_struct *vma)
 	 * (same rationale as cam_mem_buf_do_vmap): the camera SMMU is
 	 * non-coherent, so uncached (no CAM_MEM_FLAG_CACHE) buffers must be
 	 * mapped write-combine in userspace too, or camerad's CPU writes race
-	 * the HW through the cache. Cached buffers keep the default prot and
-	 * rely on DMA_BUF_IOCTL_SYNC.
+	 * the HW through the cache. Cached buffers keep the default prot, and
+	 * DMA_BUF_IOCTL_SYNC does nothing for them.
 	 */
 	if (!(buffer->flags & CAM_MEM_FLAG_CACHE))
 		vma->vm_page_prot = pgprot_writecombine(vma->vm_page_prot);

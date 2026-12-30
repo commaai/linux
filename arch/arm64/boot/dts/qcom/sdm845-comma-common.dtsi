@@ -197,8 +197,8 @@
 		};
 
 		/*
-		 * L5, L7, L17, L23 and L25 supply the WCN3990. As downstream, they
-		 * stay on through a reboot: with only L25 left on, the next boot
+		 * L5, L7, L17, L23 and L25 supply the WCN3990. They stay on through
+		 * a reboot, downstream all but L23: with only L25 left on, the next boot
 		 * now and then trips L7, and only a hard reset gets it back.
 		 */
 		vreg_l5a_0p8: ldo5 {

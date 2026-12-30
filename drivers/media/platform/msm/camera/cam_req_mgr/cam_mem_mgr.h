@@ -81,7 +81,6 @@ struct cam_mem_buf_queue {
  * @m_lock: mutex lock for table
  * @bitmap: bitmap of the mem mgr utility
  * @bits: max bits of the utility
- * @client: ion client pointer
  * @bufq: array of buffers
  */
 struct cam_mem_table {

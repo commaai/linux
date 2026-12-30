@@ -481,7 +481,7 @@ static const struct samsung_ea8074_panel_desc ams621rc_display_desc = {
 };
 
 static const struct of_device_id samsung_ea8074_of_match[] = {
-	/* Comma three */
+	/* Comma three and comma 3X */
 	{ .compatible = "samsung,ea8074-l590nt06", .data = &l590nt06_display_desc },
 	/*
 	 * Huawei Mate 10 Pro: also 1080x2160, driven with the L590NT06 mode,

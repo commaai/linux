@@ -173,7 +173,7 @@ static int cam_isp_dev_probe(struct platform_device *pdev)
 unregister:
 	/*
 	 * Preserve the original error (e.g. -EPROBE_DEFER from the IFE
-	 * HW manager when VFE/CSID aren't up yet). The legacy code overwrote rc
+	 * HW manager without a VFE). The legacy code overwrote rc
 	 * with cam_subdev_remove()'s return (0), so the platform core saw success
 	 * and never retried — leaving cam-isp bound but with no working subdev.
 	 */

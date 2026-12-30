@@ -23,9 +23,7 @@
 
 /**
  * @master_type: CCI master type
- * @client: I2C client information structure
  * @cci_client: CCI client information structure
- * @spi_client: SPI client information structure
  */
 struct camera_io_master {
 	int master_type;

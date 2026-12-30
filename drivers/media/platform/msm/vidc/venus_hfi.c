@@ -2943,7 +2943,7 @@ static void __venus_power_off(struct venus_hfi_device *device)
 
 	/*
 	 * Driver needs to acquire the control back from HW in order to
-	 * disable the regulators, and that needs the clocks.
+	 * disable the regulators.
 	 */
 	__acquire_regulators(device);
 	__disable_unprepare_clks(device);

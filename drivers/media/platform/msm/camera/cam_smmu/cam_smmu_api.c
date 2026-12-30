@@ -1377,7 +1377,7 @@ int cam_smmu_reserve_sec_heap(int32_t smmu_hdl,
 
 	sec_heap_iova = iommu_cb_set.cb_info[idx].secheap_info.iova_start;
 	sec_heap_iova_len = iommu_cb_set.cb_info[idx].secheap_info.iova_len;
-	/* orig_nents: see the SHARED-path note in cam_smmu_map_buffer_and_add_to_list() */
+	/* orig_nents: see the SHARED-path note in cam_smmu_map_buffer_validate() */
 	mapped_size = iommu_map_sg(iommu_cb_set.cb_info[idx].domain,
 		sec_heap_iova,
 		secheap_buf->table->sgl,

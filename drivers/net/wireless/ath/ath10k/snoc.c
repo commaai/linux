@@ -933,7 +933,7 @@ static void ath10k_snoc_hif_stop(struct ath10k *ar)
 {
 	struct ath10k_snoc *ar_snoc = ath10k_snoc_priv(ar);
 
-	/* IRQs are left enabled when we restart due to a firmware crash */
+	/* IRQs are left enabled when only the firmware restarts due to a crash */
 	if (!test_bit(ATH10K_FLAG_CRASH_FLUSH, &ar->dev_flags) &&
 	    test_and_clear_bit(ATH10K_SNOC_FLAG_IRQS_ENABLED, &ar_snoc->flags))
 		ath10k_snoc_irq_disable(ar);

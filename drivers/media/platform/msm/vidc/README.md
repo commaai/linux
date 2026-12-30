@@ -17,7 +17,8 @@ It works only for what the comma four and comma 3X use: SDM845, H.264 and HEVC, 
   the memory bandwidth.
 - `msm_smem.c` maps the clients' dma-bufs. A mapping is kept until the client
   frees the port's buffers with `REQBUFS(0)` or closes the session. One whose
-  dma-buf nobody else holds any more goes when the next new buffer is mapped.
+  dma-buf nobody else holds any more goes when the next new buffer is mapped,
+  and so does the oldest one when more than 64 are idle.
 - `vidc_firmware.c` loads the firmware through TZ. The first open does that, and
   it stays loaded.
 - The headers for userspace are in `include/uapi`. `linux/msm_vidc_v4l2.h`

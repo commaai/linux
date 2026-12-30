@@ -31,10 +31,6 @@ enum smem_prop {
 	SMEM_SECURE,
 };
 
-/* NOTE: if you change this enum you MUST update the
- * "buffer-type-tz-usage-table" for any affected target
- * in arch/arm/boot/dts/<arch>.dtsi
- */
 enum hal_buffer {
 	HAL_BUFFER_NONE = 0x0,
 	HAL_BUFFER_INPUT = 0x1,

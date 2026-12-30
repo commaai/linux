@@ -26,11 +26,6 @@
 #include "cam_subdev.h"
 #include "cam_mem_mgr.h"
 #include "cam_debug_util.h"
-/*
- * linux/slub_def.h was an internal SLUB header (removed from
- * the public include path); it was pulled in for ksize() which is unused here.
- * Dropped — linux/slab.h (included above) provides the standard allocator API.
- */
 #include <linux/pm_qos.h>
 
 #define CAM_REQ_MGR_EVENT_MAX 30

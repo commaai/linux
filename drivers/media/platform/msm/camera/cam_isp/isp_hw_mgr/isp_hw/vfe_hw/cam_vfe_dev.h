@@ -33,9 +33,6 @@ int cam_vfe_probe(struct platform_device *pdev);
  * @brief:                   Driver remove function
  *
  * @pdev:                    Platform Device pointer
- *
- * @Return:                  0: Success
- *                           Non-zero: Failure
  */
 void cam_vfe_remove(struct platform_device *pdev);
 
