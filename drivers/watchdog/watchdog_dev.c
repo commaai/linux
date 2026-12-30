@@ -1095,6 +1095,8 @@ static int watchdog_cdev_register(struct watchdog_device *wdd)
 	 * and schedule an immediate ping.
 	 */
 	if (watchdog_hw_running(wdd)) {
+		/* Always the kernel's: userspace can't open and stop it */
+		set_bit(_WDOG_DEV_OPEN, &wd_data->status);
 		__module_get(wdd->ops->owner);
 		get_device(&wd_data->dev);
 		if (handle_boot_enabled)
