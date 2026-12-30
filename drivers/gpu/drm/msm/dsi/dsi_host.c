@@ -159,6 +159,8 @@ struct msm_dsi_host {
 	dma_addr_t tx_buf_paddr;
 
 	int tx_size;
+	int tx_queued; /* bytes of MIPI_DSI_MSG_MORE messages in the TX buffer */
+	ktime_t tx_done;
 
 	u8 *rx_buf;
 
@@ -1340,7 +1342,7 @@ static int dsi_cmd_dma_add(struct msm_dsi_host *msm_host,
 	}
 	len = (packet.size + 3) & (~0x3);
 
-	if (len > msm_host->tx_size) {
+	if (len > msm_host->tx_size - msm_host->tx_queued) {
 		pr_err("%s: packet size is too big\n", __func__);
 		return -EINVAL;
 	}
@@ -1352,11 +1354,13 @@ static int dsi_cmd_dma_add(struct msm_dsi_host *msm_host,
 		return ret;
 	}
 
+	data += msm_host->tx_queued;
+
 	/* MSM specific command format in memory */
 	data[0] = packet.header[1];
 	data[1] = packet.header[2];
 	data[2] = packet.header[0];
-	data[3] = BIT(7); /* Last packet */
+	data[3] = msg->flags & MIPI_DSI_MSG_MORE ? 0 : BIT(7); /* Last packet */
 	if (mipi_dsi_packet_format_is_long(msg->type))
 		data[3] |= BIT(6);
 	if (msg->rx_buf && msg->rx_len)
@@ -1441,7 +1445,7 @@ int dsi_dma_base_get_v2(struct msm_dsi_host *msm_host, uint64_t *dma_base)
 	return 0;
 }
 
-static int dsi_cmd_dma_tx(struct msm_dsi_host *msm_host, int len)
+static int dsi_cmd_dma_tx(struct msm_dsi_host *msm_host, int len, bool batch)
 {
 	const struct msm_dsi_cfg_handler *cfg_hnd = msm_host->cfg_hnd;
 	int ret;
@@ -1456,7 +1460,14 @@ static int dsi_cmd_dma_tx(struct msm_dsi_host *msm_host, int len)
 
 	reinit_completion(&msm_host->dma_comp);
 
-	dsi_wait4video_eng_busy(msm_host);
+	/*
+	 * A DMA ends in the vertical blanking, shortly before video done. Waiting
+	 * for that right after one can miss it, which costs a frame per batch.
+	 */
+	if (batch && ktime_us_delta(ktime_get(), msm_host->tx_done) < 2000)
+		usleep_range(2000, 4000);
+	else
+		dsi_wait4video_eng_busy(msm_host);
 
 	triggered = msm_dsi_manager_cmd_xfer_trigger(
 						msm_host->id, dma_base, len);
@@ -1471,6 +1482,7 @@ static int dsi_cmd_dma_tx(struct msm_dsi_host *msm_host, int len)
 	} else {
 		ret = len;
 	}
+	msm_host->tx_done = ktime_get();
 
 	return ret;
 }
@@ -1527,16 +1539,18 @@ static int dsi_cmd_dma_rx(struct msm_dsi_host *msm_host,
 static int dsi_cmds2buf_tx(struct msm_dsi_host *msm_host,
 				const struct mipi_dsi_msg *msg)
 {
-	int len, ret;
+	int len, ret, queued = msm_host->tx_queued;
 	int bllp_len = msm_host->mode->hdisplay *
 			mipi_dsi_pixel_format_to_bpp(msm_host->format) / 8;
 
 	len = dsi_cmd_dma_add(msm_host, msg);
+	msm_host->tx_queued = 0;
 	if (len < 0) {
 		pr_err("%s: failed to add cmd type = 0x%x\n",
 			__func__,  msg->type);
 		return len;
 	}
+	len += queued;
 
 	/*
 	 * for video mode, do not send cmds more than
@@ -1554,7 +1568,7 @@ static int dsi_cmds2buf_tx(struct msm_dsi_host *msm_host,
 		return -EINVAL;
 	}
 
-	ret = dsi_cmd_dma_tx(msm_host, len);
+	ret = dsi_cmd_dma_tx(msm_host, len, queued);
 	if (ret < 0) {
 		pr_err("%s: cmd dma tx failed, type=0x%x, data0=0x%x, len=%d, ret=%d\n",
 			__func__, msg->type, (*(u8 *)(msg->tx_buf)), len, ret);
@@ -1783,7 +1797,12 @@ static ssize_t dsi_host_transfer(struct mipi_dsi_host *host,
 		return -EINVAL;
 
 	mutex_lock(&msm_host->cmd_mutex);
-	ret = msm_dsi_manager_cmd_xfer(msm_host->id, msg);
+	if (msg->flags & MIPI_DSI_MSG_MORE) {
+		ret = dsi_cmd_dma_add(msm_host, msg);
+		msm_host->tx_queued = ret < 0 ? 0 : msm_host->tx_queued + ret;
+	} else {
+		ret = msm_dsi_manager_cmd_xfer(msm_host->id, msg);
+	}
 	mutex_unlock(&msm_host->cmd_mutex);
 
 	return ret;

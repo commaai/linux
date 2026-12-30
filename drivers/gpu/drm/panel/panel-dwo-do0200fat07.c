@@ -277,7 +277,7 @@ static ssize_t dwo_mipi_command_write(struct file *file, const char __user *user
 	struct dwo_do0200fat07 *ctx = file->private_data;
 	struct mipi_dsi_host *host = ctx->dsi->host;
 	const struct dwo_mipi_command *c;
-	size_t left, len;
+	size_t pos, len;
 	ssize_t ret = 0;
 	void *buf;
 
@@ -285,31 +285,45 @@ static ssize_t dwo_mipi_command_write(struct file *file, const char __user *user
 	if (IS_ERR(buf))
 		return PTR_ERR(buf);
 
+	/* First, so that what's sent always ends with a last command */
+	for (pos = 0; pos < size; pos += len) {
+		c = buf + pos;
+		if (size - pos <= sizeof(*c))
+			goto invalid;
+		len = sizeof(c->len) + (size_t)le32_to_cpu(c->len);
+		if (len > size - pos || !c->tx_len ||
+		    sizeof(*c) + be16_to_cpu(c->tx_len) > len)
+			goto invalid;
+	}
+
 	mutex_lock(&ctx->lock);
 	if (!ctx->prepared)
 		ret = -ENODEV;
 
-	for (c = buf, left = size; left && ret >= 0; left -= len, c = (void *)c + len) {
+	for (pos = 0; pos < size && ret >= 0;) {
 		struct mipi_dsi_msg msg = {};
 
-		ret = -EINVAL;
-		if (left <= sizeof(*c))
-			break;
-		len = sizeof(c->len) + (size_t)le32_to_cpu(c->len);
-		if (len > left || sizeof(*c) + be16_to_cpu(c->tx_len) > len)
-			break;
+		c = buf + pos;
+		pos += sizeof(c->len) + le32_to_cpu(c->len);
 
 		/* In high speed mode, like the brightness */
 		msg.type = c->type;
 		msg.channel = c->channel;
 		msg.tx_buf = c->tx_buf;
 		msg.tx_len = be16_to_cpu(c->tx_len);
+		/* One command takes a frame, so they come in batches */
+		if (c->last == 0x0f && pos < size)
+			msg.flags = MIPI_DSI_MSG_MORE;
 		ret = host->ops->transfer(host, &msg);
 	}
 	mutex_unlock(&ctx->lock);
 
 	kfree(buf);
 	return ret < 0 ? ret : size;
+
+invalid:
+	kfree(buf);
+	return -EINVAL;
 }
 
 static const struct file_operations dwo_mipi_command_fops = {
