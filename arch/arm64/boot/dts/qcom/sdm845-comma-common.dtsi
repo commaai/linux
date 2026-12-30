@@ -223,6 +223,8 @@
 			regulator-min-microvolt = <1800000>;
 			regulator-max-microvolt = <1800000>;
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+			/* the USB PHYs' 3.1 V (L24) must not be on without it, that can damage the SDM845 */
+			regulator-always-on;
 		};
 
 		vreg_l13a_2p95: ldo13 {
