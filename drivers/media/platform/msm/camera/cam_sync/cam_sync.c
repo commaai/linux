@@ -922,13 +922,6 @@ static void cam_sync_media_controller_cleanup(struct sync_device *sync_dev)
 	media_device_cleanup(sync_dev->v4l2_dev.mdev);
 	kfree(sync_dev->v4l2_dev.mdev);
 }
-
-static void cam_sync_init_entity(struct sync_device *sync_dev)
-{
-	sync_dev->vdev->entity.function = CAM_SYNC_DEVICE_TYPE;
-	sync_dev->vdev->entity.name =
-				video_device_node_name(sync_dev->vdev);
-}
 #else
 static int cam_sync_media_controller_init(struct sync_device *sync_dev,
 	struct platform_device *pdev)
@@ -937,10 +930,6 @@ static int cam_sync_media_controller_init(struct sync_device *sync_dev,
 }
 
 static void cam_sync_media_controller_cleanup(struct sync_device *sync_dev)
-{
-}
-
-static void cam_sync_init_entity(struct sync_device *sync_dev)
 {
 }
 #endif
@@ -1006,7 +995,6 @@ static int cam_sync_probe(struct platform_device *pdev)
 	 * fix as the cam-req-mgr node.
 	 */
 	sync_dev->vdev->device_caps = V4L2_CAP_VIDEO_CAPTURE | V4L2_CAP_STREAMING;
-	cam_sync_init_entity(sync_dev);
 	video_set_drvdata(sync_dev->vdev, sync_dev);
 	memset(&sync_dev->sync_table, 0, sizeof(sync_dev->sync_table));
 	memset(&sync_dev->bitmap, 0, sizeof(sync_dev->bitmap));

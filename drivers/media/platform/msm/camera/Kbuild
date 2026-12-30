@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 obj-$(CONFIG_SPECTRA_CAMERA) += spectra_camera.o
 
-ccflags-y += -I$(src) -I$(src)/uapi -include $(src)/spectra_module.h
+ccflags-y += -I$(src) -include $(src)/spectra_module.h
 ccflags-y += -I$(src)/cam_core
 ccflags-y += -I$(src)/cam_smmu
 ccflags-y += -I$(src)/cam_utils

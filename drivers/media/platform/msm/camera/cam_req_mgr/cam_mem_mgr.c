@@ -73,7 +73,6 @@ static const unsigned int cam_mem_orders[] = { 8, 4, 0 };
 
 struct cam_mem_buffer {
 	struct sg_table sg_table;
-	struct list_head attachments;
 	struct mutex lock;
 	unsigned long len;
 	unsigned int flags;
@@ -82,10 +81,7 @@ struct cam_mem_buffer {
 };
 
 struct cam_mem_attachment {
-	struct device *dev;
 	struct sg_table table;
-	struct list_head list;
-	bool mapped;
 };
 
 static int cam_mem_dup_sg_table(struct sg_table *from, struct sg_table *to)
@@ -123,14 +119,7 @@ static int cam_mem_buf_attach(struct dma_buf *dmabuf,
 		return ret;
 	}
 
-	a->dev = attachment->dev;
-	INIT_LIST_HEAD(&a->list);
-	a->mapped = false;
 	attachment->priv = a;
-
-	mutex_lock(&buffer->lock);
-	list_add(&a->list, &buffer->attachments);
-	mutex_unlock(&buffer->lock);
 
 	return 0;
 }
@@ -138,12 +127,7 @@ static int cam_mem_buf_attach(struct dma_buf *dmabuf,
 static void cam_mem_buf_detach(struct dma_buf *dmabuf,
 	struct dma_buf_attachment *attachment)
 {
-	struct cam_mem_buffer *buffer = dmabuf->priv;
 	struct cam_mem_attachment *a = attachment->priv;
-
-	mutex_lock(&buffer->lock);
-	list_del(&a->list);
-	mutex_unlock(&buffer->lock);
 
 	sg_free_table(&a->table);
 	kfree(a);
@@ -160,16 +144,12 @@ static struct sg_table *cam_mem_buf_map(struct dma_buf_attachment *attachment,
 	if (ret)
 		return ERR_PTR(ret);
 
-	a->mapped = true;
 	return table;
 }
 
 static void cam_mem_buf_unmap(struct dma_buf_attachment *attachment,
 	struct sg_table *table, enum dma_data_direction direction)
 {
-	struct cam_mem_attachment *a = attachment->priv;
-
-	a->mapped = false;
 	dma_unmap_sgtable(attachment->dev, table, direction, 0);
 }
 
@@ -365,7 +345,6 @@ static struct dma_buf *cam_mem_util_buffer_alloc(size_t len, unsigned int flags)
 	if (!buffer)
 		return ERR_PTR(-ENOMEM);
 
-	INIT_LIST_HEAD(&buffer->attachments);
 	mutex_init(&buffer->lock);
 	buffer->len = len;
 	buffer->flags = flags;

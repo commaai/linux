@@ -18,11 +18,6 @@
 #include "cam_packet_util.h"
 #include <cam_mem_mgr.h>
 
-#define SCM_SVC_CAMERASS 0x18
-#define SECURE_SYSCALL_ID 0x6
-
-#define SECURE_SYSCALL_ID_2 0x7
-
 static int csiphy_dump;
 module_param(csiphy_dump, int, 0644);
 

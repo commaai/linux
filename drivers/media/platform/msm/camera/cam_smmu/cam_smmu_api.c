@@ -60,7 +60,6 @@
 
 #define SHARED_MEM_POOL_GRANULARITY 12
 
-#define IOMMU_INVALID_DIR -1
 #define BYTE_SIZE 8
 #define COOKIE_NUM_BYTE 2
 #define COOKIE_SIZE (BYTE_SIZE*COOKIE_NUM_BYTE)
@@ -114,13 +113,6 @@ enum cam_smmu_buf_state {
 enum cam_smmu_init_dir {
 	CAM_SMMU_TABLE_INIT,
 	CAM_SMMU_TABLE_DEINIT,
-};
-
-struct scratch_mapping {
-	void *bitmap;
-	size_t bits;
-	unsigned int order;
-	dma_addr_t base;
 };
 
 struct secheap_buf_info {
@@ -187,8 +179,6 @@ struct cam_iommu_cb_set {
 	struct work_struct smmu_work;
 	spinlock_t payload_list_lock;
 	struct list_head payload_list;
-	u32 non_fatal_fault;
-	u32 enable_iova_guard;
 };
 
 static const struct of_device_id msm_cam_smmu_dt_match[] = {

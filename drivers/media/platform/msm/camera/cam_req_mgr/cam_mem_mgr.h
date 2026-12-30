@@ -120,15 +120,6 @@ int cam_mem_mgr_release(struct cam_mem_mgr_release_cmd *cmd);
 int cam_mem_mgr_map(struct cam_mem_mgr_map_cmd *cmd);
 
 /**
- * @brief: Perform cache ops on the buffer
- *
- * @cmd:   Cache ops information
- *
- * @return Status of operation. Negative in case of error. Zero otherwise.
- */
-int cam_mem_mgr_cache_ops(struct cam_mem_cache_ops_cmd *cmd);
-
-/**
  * @brief: Initializes the memory manager
  * @dev: Request-manager DMA device
  *

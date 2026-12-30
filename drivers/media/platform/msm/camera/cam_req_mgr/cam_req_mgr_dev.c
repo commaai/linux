@@ -525,9 +525,6 @@ static int cam_video_device_setup(void)
 	if (rc)
 		goto v4l2_fail;
 
-	g_dev.video->entity.function = CAM_VNODE_DEVICE_TYPE;
-	g_dev.video->entity.name = video_device_node_name(g_dev.video);
-
 	rc = video_register_device(g_dev.video, VFL_TYPE_VIDEO, -1);
 	if (rc)
 		goto entity_fail;
@@ -593,7 +590,6 @@ int cam_register_subdev(struct cam_subdev *csd)
 
 	sd = &csd->sd;
 	v4l2_subdev_init(sd, csd->ops);
-	sd->owner = THIS_MODULE;
 	sd->internal_ops = csd->internal_ops;
 	snprintf(sd->name, ARRAY_SIZE(sd->name), csd->name);
 	v4l2_set_subdevdata(sd, csd->token);

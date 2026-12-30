@@ -15,8 +15,6 @@
 
 #include "cam_isp_hw.h"
 
-irqreturn_t cam_ife_csid_irq(int irq_num, void *data);
-
 int cam_ife_csid_probe(struct platform_device *pdev);
 void cam_ife_csid_remove(struct platform_device *pdev);
 

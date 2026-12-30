@@ -72,11 +72,6 @@ struct intf_params {
 	struct cam_req_mgr_crm_cb *crm_cb;
 };
 
-struct tof_sensor_rstb_thread {
-	struct task_struct *rstb_thread;
-	uint16_t delay;
-};
-
 /**
  * struct cam_sensor_ctrl_t: Camera control structure
  * @device_name: Sensor device name
