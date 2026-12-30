@@ -31,8 +31,10 @@
 #include <linux/reset.h>
 #include <linux/bitfield.h>
 
+#include <linux/usb.h>
 #include <linux/usb/ch9.h>
 #include <linux/usb/gadget.h>
+#include <linux/usb/hcd.h>
 #include <linux/usb/of.h>
 #include <linux/usb/otg.h>
 
@@ -2929,6 +2931,27 @@ static const struct acpi_device_id dwc3_acpi_match[] = {
 MODULE_DEVICE_TABLE(acpi, dwc3_acpi_match);
 #endif
 
+/* The SuperSpeed root port's Port Link Info, bits 15:0 count the link errors */
+static ssize_t portli_show(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	struct dwc3 *dwc = dev_get_drvdata(dev);
+	struct usb_hcd *hcd;
+
+	guard(mutex)(&dwc->mutex);
+	hcd = dwc->xhci ? platform_get_drvdata(dwc->xhci) : NULL;
+	if (!hcd || !pm_runtime_active(dev))
+		return -EAGAIN;
+
+	return sysfs_emit(buf, "0x%08x\n", readl(hcd->regs + DWC3_XHCI_PORTLI));
+}
+static DEVICE_ATTR_RO(portli);
+
+static struct attribute *dwc3_attrs[] = {
+	&dev_attr_portli.attr,
+	NULL
+};
+ATTRIBUTE_GROUPS(dwc3);
+
 static struct platform_driver dwc3_driver = {
 	.probe		= dwc3_probe,
 	.remove		= dwc3_remove,
@@ -2937,6 +2960,7 @@ static struct platform_driver dwc3_driver = {
 		.of_match_table	= of_match_ptr(of_dwc3_match),
 		.acpi_match_table = ACPI_PTR(dwc3_acpi_match),
 		.pm	= &dwc3_dev_pm_ops,
+		.dev_groups = dwc3_groups,
 	},
 };
 
