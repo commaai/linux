@@ -1941,12 +1941,44 @@ static void __soc_setup_card_name(struct snd_soc_card *card,
 		dev_err(card->dev, "ASoC: driver name too long '%s' -> '%s'\n", src, name);
 }
 
+/*
+ * PortAudio doesn't notice when a card disappears, its stream just stops. Let it
+ * see an underrun that it can't recover from first, then the stream ends with an
+ * error.
+ */
+static void soc_stop_streams(struct snd_soc_card *card)
+{
+	struct snd_soc_pcm_runtime *rtd;
+	bool open = false;
+	int stream;
+
+	for_each_card_rtds(card, rtd) {
+		if (!rtd->pcm || rtd->pcm->internal)
+			continue;
+
+		guard(mutex)(&rtd->pcm->open_mutex);
+		for_each_pcm_streams(stream) {
+			struct snd_pcm_substream *substream = rtd->pcm->streams[stream].substream;
+
+			if (substream && substream->runtime) {
+				snd_pcm_stop_xrun(substream);
+				open = true;
+			}
+		}
+	}
+
+	if (open)
+		msleep(500);
+}
+
 static void soc_cleanup_card_resources(struct snd_soc_card *card)
 {
 	struct snd_soc_pcm_runtime *rtd, *n;
 
-	if (card->snd_card)
+	if (card->snd_card) {
+		soc_stop_streams(card);
 		snd_card_disconnect_sync(card->snd_card);
+	}
 
 	snd_soc_dapm_shutdown(card);
 
