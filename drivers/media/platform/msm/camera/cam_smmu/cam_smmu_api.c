@@ -1765,6 +1765,21 @@ static int cam_smmu_map_kernel_buffer_and_add_to_list(int idx,
 }
 
 
+/* One TLB flush for the whole buffer like 4.9, not one per page */
+static size_t cam_smmu_iommu_unmap(struct iommu_domain *domain,
+	dma_addr_t iova, size_t len)
+{
+	struct iommu_iotlb_gather gather;
+	size_t size;
+
+	iommu_iotlb_gather_init(&gather);
+	gather.queued = true;
+	size = iommu_unmap_fast(domain, iova, len, &gather);
+	iommu_flush_iotlb_all(domain);
+
+	return size;
+}
+
 static int cam_smmu_unmap_buf_and_remove_from_list(
 	struct cam_dma_buff_info *mapping_info,
 	int idx)
@@ -1792,7 +1807,7 @@ static int cam_smmu_unmap_buf_and_remove_from_list(
 
 		domain = iommu_cb_set.cb_info[idx].domain;
 
-		size = iommu_unmap(domain,
+		size = cam_smmu_iommu_unmap(domain,
 			mapping_info->paddr,
 			mapping_info->len);
 
@@ -1817,7 +1832,7 @@ static int cam_smmu_unmap_buf_and_remove_from_list(
 		 */
 		domain = iommu_cb_set.cb_info[idx].domain;
 
-		size = iommu_unmap(domain,
+		size = cam_smmu_iommu_unmap(domain,
 			mapping_info->paddr,
 			mapping_info->len);
 
