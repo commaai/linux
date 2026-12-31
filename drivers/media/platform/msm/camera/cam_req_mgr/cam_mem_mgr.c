@@ -140,7 +140,7 @@ static struct sg_table *cam_mem_buf_map(struct dma_buf_attachment *attachment,
 	struct sg_table *table = &a->table;
 	int ret;
 
-	ret = dma_map_sgtable(attachment->dev, table, direction, 0);
+	ret = dma_map_sgtable(attachment->dev, table, direction, DMA_ATTR_MAY_SLEEP);
 	if (ret)
 		return ERR_PTR(ret);
 

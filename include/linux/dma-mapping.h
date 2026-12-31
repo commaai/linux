@@ -104,6 +104,12 @@
 #define DMA_ATTR_CC_SHARED	(1UL << 13)
 
 /*
+ * DMA_ATTR_MAY_SLEEP: The caller can sleep. The IOMMU's page tables may wait
+ * for memory then, instead of failing when only the page cache could be freed.
+ */
+#define DMA_ATTR_MAY_SLEEP	(1UL << 15)
+
+/*
  * __DMA_ATTR_ALLOC_CC_SHARED: Internal DMA-mapping attribute used by
  * allocation paths that create shared (decrypted) backing pages for
  * confidential computing guests. Drivers must not pass this attribute to

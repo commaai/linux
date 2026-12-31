@@ -167,7 +167,8 @@ static struct sg_table *system_heap_map_dma_buf(struct dma_buf_attachment *attac
 	int ret;
 
 	attrs = cc_shared_buffer(a) ? DMA_ATTR_CC_SHARED : 0;
-	ret = dma_map_sgtable(attachment->dev, table, direction, attrs);
+	ret = dma_map_sgtable(attachment->dev, table, direction,
+			      attrs | DMA_ATTR_MAY_SLEEP);
 	if (ret)
 		return ERR_PTR(ret);
 

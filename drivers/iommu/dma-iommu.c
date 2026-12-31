@@ -1532,7 +1532,8 @@ int iommu_dma_map_sg(struct device *dev, struct scatterlist *sg, int nents,
 	 * We'll leave any physical concatenation to the IOMMU driver's
 	 * implementation - it knows better than we do.
 	 */
-	ret = iommu_map_sg(domain, iova, sg, nents, prot, GFP_ATOMIC);
+	ret = iommu_map_sg(domain, iova, sg, nents, prot,
+			   attrs & DMA_ATTR_MAY_SLEEP ? GFP_KERNEL : GFP_ATOMIC);
 	if (ret < 0 || ret < iova_len)
 		goto out_free_iova;
 
