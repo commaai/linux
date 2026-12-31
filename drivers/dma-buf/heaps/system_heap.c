@@ -179,10 +179,14 @@ static void system_heap_unmap_dma_buf(struct dma_buf_attachment *attachment,
 				      struct sg_table *table,
 				      enum dma_data_direction direction)
 {
+	struct system_heap_buffer *buffer = attachment->dmabuf->priv;
 	struct dma_heap_attachment *a = attachment->priv;
 
+	/* A CPU sync that finds it unmapped relies on the caches being done */
+	mutex_lock(&buffer->lock);
 	a->mapped = false;
 	dma_unmap_sgtable(attachment->dev, table, direction, 0);
+	mutex_unlock(&buffer->lock);
 }
 
 /*
